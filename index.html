@@ -862,24 +862,31 @@
         let currentUserUid = null;
 
         async function initMultiplayerBackend() {
-            if (db && currentUserUid) return true;
-            try {
-                if (typeof __firebase_config === 'undefined') return false;
-                const firebaseConfig = JSON.parse(__firebase_config);
-                const app = initializeApp(firebaseConfig);
-                auth = getAuth(app);
-                db = getFirestore(app);
-                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
-                    await signInWithCustomToken(auth, __initial_auth_token);
-                } else {
-                    await signInAnonymously(auth);
-                }
-                currentUserUid = auth.currentUser?.uid || crypto.randomUUID();
-                return true;
-            } catch (err) {
-                console.warn('Multiplayer backend init fallback:', err);
-                return false;
+          if (db && currentUserUid) return true;
+          try {
+            const firebaseConfig = {
+                apiKey: "AIzaSyD6iKNmmHywDrXFIg8ZeJ-o9-BlONuUjF4",
+                authDomain: "checkmate-den.firebaseapp.com",
+                projectId: "checkmate-den",
+                storageBucket: "checkmate-den.firebasestorage.app",
+                messagingSenderId: "788041759",
+                appId: "1:788041759:web:9c578343a9a3f71482c52a",
+                measurementId: "G-QXLYV3P02F"
+            };
+            const app = initializeApp(firebaseConfig);
+            auth = getAuth(app);
+            db = getFirestore(app);
+            if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+            await signInWithCustomToken(auth, __initial_auth_token);
+            } else {
+            await signInAnonymously(auth);
             }
+            currentUserUid = auth.currentUser?.uid || crypto.randomUUID();
+            return true;
+          } catch (err) {
+            console.warn('Multiplayer backend init fallback:', err);
+            return false;
+          }
         }
 
         window.MultiplayerBridge = {
