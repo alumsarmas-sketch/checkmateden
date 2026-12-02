@@ -152,10 +152,55 @@
             border-color: #fdba74 !important;
             box-shadow: 0 0 42px rgba(217, 119, 6, 0.5) !important;
         }
+        .board-lose-frame {
+            background: #18181b !important;
+            border-color: #dc2626 !important;
+            box-shadow: 0 0 48px rgba(220, 38, 38, 0.65) !important;
+        }
 
         .sq-light {
             background-color: var(--sq-light);
             transition: background-color 0.45s ease;
+        }
+        .sq-dark {
+            background-color: var(--sq-dark);
+            transition: background-color 0.45s ease;
+        }
+
+        /* Onda de victoria y derrota progresiva en tablero */
+        @keyframes victoryWaveTileGold {
+            0% { transform: scale(1); }
+            45% { transform: scale(1.05); filter: brightness(1.18); }
+            100% { transform: scale(1); }
+        }
+        @keyframes defeatWaveTileCrimson {
+            0% { transform: scale(1); }
+            45% { transform: scale(0.94); filter: brightness(0.75); }
+            100% { transform: scale(1); }
+        }
+        .wave-tile-gold-light {
+            background-color: #ffffff !important;
+            animation: victoryWaveTileGold 0.65s ease forwards;
+        }
+        .wave-tile-gold-dark {
+            background-color: #eab308 !important;
+            animation: victoryWaveTileGold 0.65s ease forwards;
+        }
+        .wave-tile-bronze-light {
+            background-color: #fffbeb !important;
+            animation: victoryWaveTileGold 0.65s ease forwards;
+        }
+        .wave-tile-bronze-dark {
+            background-color: #b45309 !important;
+            animation: victoryWaveTileGold 0.65s ease forwards;
+        }
+        .wave-tile-defeat-light {
+            background-color: #fecaca !important;
+            animation: defeatWaveTileCrimson 0.65s ease forwards;
+        }
+        .wave-tile-defeat-dark {
+            background-color: #7f1d1d !important;
+            animation: defeatWaveTileCrimson 0.65s ease forwards;
         }
         .sq-dark {
             background-color: var(--sq-dark);
@@ -862,31 +907,33 @@
         let currentUserUid = null;
 
         async function initMultiplayerBackend() {
-          if (db && currentUserUid) return true;
-          try {
-            const firebaseConfig = {
-                apiKey: "AIzaSyD6iKNmmHywDrXFIg8ZeJ-o9-BlONuUjF4",
-                authDomain: "checkmate-den.firebaseapp.com",
-                projectId: "checkmate-den",
-                storageBucket: "checkmate-den.firebasestorage.app",
-                messagingSenderId: "788041759",
-                appId: "1:788041759:web:9c578343a9a3f71482c52a",
-                measurementId: "G-QXLYV3P02F"
-            };
-            const app = initializeApp(firebaseConfig);
-            auth = getAuth(app);
-            db = getFirestore(app);
-            if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
-            await signInWithCustomToken(auth, __initial_auth_token);
-            } else {
-            await signInAnonymously(auth);
+            if (db && currentUserUid) return true;
+            try {
+                const firebaseConfig = typeof __firebase_config !== 'undefined'
+                    ? JSON.parse(__firebase_config)
+                    : {
+                        apiKey: "AIzaSyD6iKNmmHywDrXFIg8ZeJ-o9-BlONuUjF4",
+                        authDomain: "checkmate-den.firebaseapp.com",
+                        projectId: "checkmate-den",
+                        storageBucket: "checkmate-den.firebasestorage.app",
+                        messagingSenderId: "788041759",
+                        appId: "1:788041759:web:9c578343a9a3f71482c52a",
+                        measurementId: "G-QXLYV3P02F"
+                    };
+                const app = initializeApp(firebaseConfig);
+                auth = getAuth(app);
+                db = getFirestore(app);
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    await signInWithCustomToken(auth, __initial_auth_token);
+                } else {
+                    await signInAnonymously(auth);
+                }
+                currentUserUid = auth.currentUser?.uid || crypto.randomUUID();
+                return true;
+            } catch (err) {
+                console.warn('Multiplayer backend init fallback:', err);
+                return false;
             }
-            currentUserUid = auth.currentUser?.uid || crypto.randomUUID();
-            return true;
-          } catch (err) {
-            console.warn('Multiplayer backend init fallback:', err);
-            return false;
-          }
         }
 
         window.MultiplayerBridge = {
@@ -895,8 +942,8 @@
             getRoomRef: (roomId) => doc(db, 'artifacts', appId, 'public', 'data', 'chess_rooms', roomId),
             getDoc,
             setDoc,
-            updateDoc,
-            onSnapshot
+            victory: () => { playTone(440, 0.18, 'triangle', 0.14); playTone(554, 0.18, 'triangle', 0.14, 0.12); playTone(659, 0.24, 'triangle', 0.15, 0.24); playTone(880, 0.4, 'triangle', 0.16, 0.36); },
+            defeat: () => { playTone(392, 0.22, 'sawtooth', 0.13); playTone(349, 0.24, 'sawtooth', 0.13, 0.18); playTone(311, 0.28, 'sawtooth', 0.14, 0.36); playTone(220, 0.55, 'triangle', 0.16, 0.54); }
         };
 
         window.dispatchEvent(new Event('multiplayer-bridge-ready'));
@@ -1293,6 +1340,8 @@
         let onlineRoomId = null;
         let onlineMyColor = null; // 'w' | 'b' | null
         let onlineRoomUnsubscribe = null;
+        let onlineHeartbeatTimer = null;
+        let onlineDisconnectCheckTimer = null;
         let onlineRoomData = null;
         let isApplyingRemoteSync = false;
 
@@ -1384,7 +1433,7 @@
 
             const frame = document.getElementById('board-outer-frame');
             if (frame) {
-                frame.classList.remove('board-win-white', 'board-win-black');
+                frame.classList.remove('board-win-white', 'board-win-black', 'board-lose-frame', 'board-quake-shake');
             }
 
             customState = {
@@ -2821,32 +2870,47 @@
                 atomic: wasCapture ? 'radioactive' : null,
                 quoridor: 'gold',
                 crazyhouse: 'emerald',
-                fog: 'mono',
+                fog: null,
                 delusional: 'purple',
-                mysterious: 'teal',
-                lucky: 'gold',
+                mysterious: wasCapture ? 'teal' : null,
+                lucky: wasCapture ? 'gold' : null,
                 lovestruck: 'pink',
                 shapeshifter: 'mono',
-                mafia: 'mafia',
-                trojan: 'gold',
-                threejaques: 'crimson'
+                mafia: wasCapture ? 'mafia' : null,
+                trojan: wasCapture ? 'crimson' : null,
+                threejaques: wasCapture ? 'crimson' : null
             };
-            const t = toneMap[activeVariant];
-            if (t) spawnVariantMagicFlash(sqName, t);
+            const tone = toneMap[activeVariant];
+            if (tone) spawnVariantMagicFlash(sqName, tone);
+        }
+
+        function didLocalViewerLose(winnerColor) {
+            if (!winnerColor || winnerColor === 'draw') return false;
+            if (gameMode === 'bot') return winnerColor !== humanColor;
+            if (gameMode === 'online' && onlineMyColor) return winnerColor !== onlineMyColor;
+            return false;
         }
 
         function playVictoryWaveAndFinish(winnerColor, reasonText) {
+            if (customState.gameOver) return;
             customState.gameOver = true;
             customState.winner = winnerColor;
             customState.endReason = reasonText;
-            SoundFX.victory();
+
+            const viewerLost = didLocalViewerLose(winnerColor);
+            if (viewerLost) SoundFX.defeat();
+            else SoundFX.victory();
 
             const grid = document.getElementById('chess-board-grid');
             const frame = document.getElementById('board-outer-frame');
             const loserColor = winnerColor === 'w' ? 'b' : 'w';
 
             if (frame) {
-                frame.classList.add(winnerColor === 'w' ? 'board-win-white' : 'board-win-black');
+                if (viewerLost) {
+                    frame.classList.add('board-lose-frame', 'board-quake-shake');
+                } else {
+                    frame.classList.add(winnerColor === 'w' ? 'board-win-white' : 'board-win-black');
+                }
             }
 
             // Fragmentar Rey derrotado y desvanecer ejército perdedor
@@ -2862,7 +2926,7 @@
                                 const offsets = [[-26, -24, '-35deg'], [28, -20, '40deg'], [-22, 26, '-50deg'], [24, 24, '30deg']];
                                 offsets.forEach(([sx, sy, sr]) => {
                                     const shard = document.createElement('div');
-                                    shard.className = 'king-shatter-shard bg-amber-300/80 rounded-sm';
+                                    shard.className = `${viewerLost ? 'bg-red-500/90' : 'bg-amber-300/80'} king-shatter-shard rounded-sm`;
                                     shard.style.setProperty('--sx', `${sx}px`);
                                     shard.style.setProperty('--sy', `${sy}px`);
                                     shard.style.setProperty('--sr', sr);
@@ -2874,16 +2938,18 @@
                 }
             }
 
-            // Onda progresiva en las 64 casillas
+            // Onda progresiva en las 64 casillas (carmesí oscura si perdiste, dorada/bronce si ganaste)
             if (grid) {
                 for (let r = 0; r < 8; r++) {
                     for (let c = 0; c < 8; c++) {
                         const cell = grid.querySelector(`[data-sq="${getSquareName(r, c)}"]`);
                         if (!cell) continue;
                         const isLight = (r + c) % 2 === 0;
-                        const cls = winnerColor === 'w'
-                            ? (isLight ? 'wave-tile-gold-light' : 'wave-tile-gold-dark')
-                            : (isLight ? 'wave-tile-bronze-light' : 'wave-tile-bronze-dark');
+                        const cls = viewerLost
+                            ? (isLight ? 'wave-tile-defeat-light' : 'wave-tile-defeat-dark')
+                            : (winnerColor === 'w'
+                                ? (isLight ? 'wave-tile-gold-light' : 'wave-tile-gold-dark')
+                                : (isLight ? 'wave-tile-bronze-light' : 'wave-tile-bronze-dark'));
                         setTimeout(() => cell.classList.add(cls), (r + c) * 55);
                     }
                 }
@@ -3156,6 +3222,34 @@
             updateStatusUI();
             if (gameMode === 'online' && !isApplyingRemoteSync) {
                 pushStateToOnlineRoom();
+            }
+        }
+
+        function openLuckyDiceModal(attPiece, defPiece) {
+            if (!pendingLuckyDuel) return;
+            pendingLuckyDuel.step = 'attacker';
+            pendingLuckyDuel.attRoll = null;
+            pendingLuckyDuel.defRoll = null;
+            pendingLuckyDuel.isRolling = false;
+
+            const attSide = attPiece.color === 'w' ? 'Blancas' : 'Negras';
+            const defSide = defPiece.color === 'w' ? 'Blancas' : 'Negras';
+            document.getElementById('lucky-attacker-label').textContent = `1. Atacante (${attSide})`;
+            document.getElementById('lucky-defender-label').textContent = `2. Defensor (${defSide})`;
+            document.getElementById('lucky-die-attacker').textContent = '?';
+            document.getElementById('lucky-die-defender').textContent = '?';
+            document.getElementById('lucky-dice-desc').textContent = `¡${attSide} ataca a ${defSide}! Primero tira el Atacante y luego el Defensor.`;
+            document.getElementById('lucky-dice-result-text').textContent = 'Esperando el lanzamiento del Atacante...';
+
+            const btn = document.getElementById('lucky-roll-btn');
+            btn.textContent = '🎲 Tirar Dado del Atacante';
+            btn.disabled = false;
+
+            document.getElementById('lucky-dice-modal').classList.remove('hidden');
+
+            if (gameMode === 'bot' && attPiece.color !== humanColor) {
+                btn.disabled = true;
+                setTimeout(() => executeLuckySingleDieStep(true), 520);
             }
         }
 
@@ -4020,26 +4114,26 @@
             if (replayBar) replayBar.classList.remove('hidden');
             const badge = document.getElementById('replay-step-badge');
             if (badge) badge.textContent = `Jugada ${reviewTimelineIndex} / ${maxIdx}`;
-            const modalCounter = document.getElementById('modal-replay-counter');
-            if (modalCounter) modalCounter.textContent = `Jugada ${reviewTimelineIndex}/${maxIdx}`;
+            const viewerLost = didLocalViewerLose(winnerColor);
+            const emblemEl = document.getElementById('gameover-emblem');
+            const titleEl = document.getElementById('gameover-title');
 
-            const lastSnap = customState.timeline[maxIdx];
-            if (lastSnap) {
-                const lastMeta = getMoveClassificationMeta(lastSnap.tag);
-                const iconBox = document.getElementById('replay-coach-icon');
-                const titleEl = document.getElementById('replay-coach-title');
-                const reasonEl = document.getElementById('replay-coach-reason');
-                if (iconBox && titleEl && reasonEl) {
-                    iconBox.innerHTML = lastMeta.svg;
-                    titleEl.textContent = maxIdx === 0 ? 'Posición Inicial' : `#${maxIdx} ${lastSnap.san} — ${lastMeta.label}`;
-                    reasonEl.textContent = lastSnap.explanation || '';
-                }
+            if (winnerColor === 'draw') {
+                emblemEl.textContent = '🤝';
+                emblemEl.className = 'text-4xl mb-2';
+                titleEl.textContent = 'Tablas en el Salón';
+                titleEl.className = 'font-display font-bold text-2xl mb-1';
+            } else if (viewerLost) {
+                emblemEl.textContent = '💀';
+                emblemEl.className = 'text-5xl mb-2 animate-bounce';
+                titleEl.textContent = 'Has Perdido la Partida';
+                titleEl.className = 'font-display font-bold text-2xl mb-1 text-red-700';
+            } else {
+                emblemEl.textContent = winnerColor === 'w' ? '♔' : '♚';
+                emblemEl.className = 'text-5xl mb-2 animate-bounce';
+                titleEl.textContent = `¡Victoria de las ${winnerColor === 'w' ? 'Blancas' : 'Negras'}!`;
+                titleEl.className = 'font-display font-bold text-2xl mb-1 text-amber-800';
             }
-
-            document.getElementById('gameover-emblem').textContent = winnerColor === 'draw' ? '🤝' : (winnerColor === 'w' ? '♔' : '♚');
-            document.getElementById('gameover-title').textContent = winnerColor === 'draw'
-                ? 'Tablas en el Salón'
-                : `¡Victoria de las ${winnerColor === 'w' ? 'Blancas' : 'Negras'}!`;
             document.getElementById('gameover-reason').textContent = reasonText;
 
             const counts = { brilliant: 0, great: 0, good: 0, mistake: 0, blunder: 0 };
@@ -4243,6 +4337,7 @@
             document.getElementById('bot-difficulty-select').classList.toggle('hidden', mode !== 'bot');
             document.getElementById('online-room-pill').classList.toggle('hidden', mode !== 'online');
             if (mode !== 'online') {
+                stopOnlinePresenceTimers();
                 if (onlineRoomUnsubscribe) {
                     onlineRoomUnsubscribe();
                     onlineRoomUnsubscribe = null;
@@ -4272,115 +4367,227 @@
         }
 
         // =========================================================================
-        // 15B. SALA MULTIJUGADOR ONLINE POR ENLACE COMPARTIBLE
+        // 15B. SALA MULTIJUGADOR ONLINE POR ENLACE COMPARTIBLE Y DESCONEXIÓN = RENDICIÓN
         // =========================================================================
-        function buildShareableRoomUrl(roomId) {
-            const url = new URL(window.location.href);
-            url.searchParams.set('sala', roomId);
-            return url.toString();
+        function stopOnlinePresenceTimers() {
+            if (onlineHeartbeatTimer) {
+                clearInterval(onlineHeartbeatTimer);
+                onlineHeartbeatTimer = null;
+            }
+            if (onlineDisconnectCheckTimer) {
+                clearInterval(onlineDisconnectCheckTimer);
+                onlineDisconnectCheckTimer = null;
+            }
         }
+
+        function startOnlinePresenceTimers() {
+            stopOnlinePresenceTimers();
+            const bridge = window.MultiplayerBridge;
+            if (!bridge || !onlineRoomId) return;
+
+            // Enviar latido cada 4s mientras el jugador tiene asiento en la sala
+            onlineHeartbeatTimer = setInterval(async () => {
+                if (gameMode !== 'online' || !onlineRoomId || !onlineMyColor || customState.gameOver) return;
+                try {
+                    const roomRef = bridge.getRoomRef(onlineRoomId);
+                    await bridge.updateDoc(roomRef, {
+                        [`heartbeats.${onlineMyColor}`]: Date.now()
+                    });
+                } catch (_) {}
+            }, 4000);
+
+            // Detectar si el oponente lleva >12s desconectado durante una partida activa -> Rendición automática
+            onlineDisconnectCheckTimer = setInterval(() => {
+                if (gameMode !== 'online' || !onlineRoomData || !onlineMyColor || customState.gameOver) return;
+                const oppColor = onlineMyColor === 'w' ? 'b' : 'w';
+                const oppUid = onlineRoomData.seats?.[oppColor];
+                const oppLastBeat = onlineRoomData.heartbeats?.[oppColor];
+                const explicitForfeitBy = onlineRoomData.forfeitBy;
+
+                if (explicitForfeitBy === oppColor) {
+                    playVictoryWaveAndFinish(onlineMyColor, `🏳️ Tu oponente (${oppColor === 'w' ? 'Blancas' : 'Negras'}) se desconectó. ¡Ganas por rendición!`);
+                    return;
+                }
+
+                if (oppUid && oppLastBeat && (Date.now() - oppLastBeat > 13000)) {
+                    const msg = `🏳️ El jugador de ${oppColor === 'w' ? 'Blancas' : 'Negras'} perdió la conexión. Cuenta como rendición.`;
+                    playVictoryWaveAndFinish(onlineMyColor, msg);
+                }
+            }, 3000);
+        }
+
+        async function declareForfeitOnDisconnect() {
+            const bridge = window.MultiplayerBridge;
+            if (!bridge || gameMode !== 'online' || !onlineRoomId || !onlineMyColor || !customState || customState.gameOver) return;
+            const winColor = onlineMyColor === 'w' ? 'b' : 'w';
+            const forfeitState = {
+                ...customState,
+                gameOver: true,
+                winner: winColor,
+                endReason: `🏳️ ${onlineMyColor === 'w' ? 'Blancas' : 'Negras'} se desconectó de la sala. Cuenta como rendición.`
+            };
+            try {
+                const roomRef = bridge.getRoomRef(onlineRoomId);
+                await bridge.updateDoc(roomRef, {
+                    forfeitBy: onlineMyColor,
+                    [`seats.${onlineMyColor}`]: null,
+                    serializedState: JSON.stringify(forfeitState),
+                    updatedAt: Date.now()
+                });
+            } catch (_) {}
+        }
+
+        window.addEventListener('beforeunload', () => {
+            declareForfeitOnDisconnect();
+        });
+        window.addEventListener('pagehide', () => {
+            declareForfeitOnDisconnect();
+        });
 
         function populateRoomVariantDropdown() {
             const sel = document.getElementById('room-variant-select');
             if (!sel) return;
-            sel.innerHTML = VARIANTS.map(v => `<option value="${v.id}" ${v.id === activeVariant ? 'selected' : ''}>${v.name} — ${v.subtitle}</option>`).join('');
+            sel.innerHTML = '';
+            VARIANTS.forEach(v => {
+                const opt = document.createElement('option');
+                opt.value = v.id;
+                opt.textContent = `${v.name} — ${v.subtitle}`;
+                if (v.id === activeVariant) opt.selected = true;
+                sel.appendChild(opt);
+            });
         }
 
-        async function openShareRoomModal(existingRoomId = null) {
+        async function openShareRoomModal(invitedRoomId = null) {
             populateRoomVariantDropdown();
-            document.getElementById('share-room-modal').classList.remove('hidden');
+            const modal = document.getElementById('share-room-modal');
+            const urlInput = document.getElementById('share-room-url-input');
+            const codeBadge = document.getElementById('room-code-badge');
+            const feedbackEl = document.getElementById('copy-link-feedback');
 
-            const ready = window.MultiplayerBridge ? await window.MultiplayerBridge.initMultiplayerBackend() : false;
-            if (!ready) {
-                document.getElementById('share-room-url-input').value = window.location.href;
-                document.getElementById('copy-link-feedback').textContent = '⚠️ Conexión en vivo no disponible en este entorno; puedes jugar en modo Local o vs Bot.';
+            modal.classList.remove('hidden');
+
+            const bridge = window.MultiplayerBridge;
+            if (!bridge) {
+                urlInput.value = window.location.href;
+                feedbackEl.textContent = '⚠️ Esperando inicialización del servicio multijugador...';
                 return;
             }
 
-            if (existingRoomId) {
-                onlineRoomId = existingRoomId;
-            } else if (!onlineRoomId) {
-                onlineRoomId = 'CD-' + Math.random().toString(36).substring(2, 8).toUpperCase();
+            const ready = await bridge.initMultiplayerBackend();
+            if (!ready) {
+                urlInput.value = window.location.href;
+                feedbackEl.textContent = '⚠️ Conexión en vivo no disponible; verifica los dominios autorizados en Firebase.';
+                return;
             }
 
-            const shareUrl = buildShareableRoomUrl(onlineRoomId);
-            document.getElementById('share-room-url-input').value = shareUrl;
-            document.getElementById('room-code-badge').textContent = `Sala: ${onlineRoomId}`;
-            try {
-                window.history.replaceState({}, '', shareUrl);
-            } catch (_) {}
+            if (!onlineRoomId) {
+                onlineRoomId = invitedRoomId || `CD-${Math.random().toString(36).substring(2, 8).toUpperCase()}`;
+            }
 
-            await connectAndListenToRoom(onlineRoomId, Boolean(existingRoomId));
+            setGameMode('online');
+            codeBadge.textContent = `Sala: ${onlineRoomId}`;
+
+            try {
+                const shareUrl = new URL(window.location.href);
+                shareUrl.searchParams.set('sala', onlineRoomId);
+                urlInput.value = shareUrl.toString();
+                window.history.replaceState({}, '', shareUrl.toString());
+            } catch (_) {
+                urlInput.value = `${window.location.origin}${window.location.pathname}?sala=${onlineRoomId}`;
+            }
+
+            await joinOrCreateOnlineRoom(onlineRoomId);
         }
 
         function closeShareRoomModal() {
             document.getElementById('share-room-modal').classList.add('hidden');
         }
 
-        async function connectAndListenToRoom(roomId, joinedViaLink = false) {
+        function updateShareRoomModalUI(data) {
+            if (!data) return;
             const bridge = window.MultiplayerBridge;
-            if (!bridge) return;
-            const roomRef = bridge.getRoomRef(roomId);
-            const myUid = bridge.getUid();
+            const myUid = bridge ? bridge.getUid() : null;
+            const seats = data.seats || { w: null, b: null };
 
+            const sel = document.getElementById('room-variant-select');
+            if (sel && data.variantId && sel.value !== data.variantId) {
+                sel.value = data.variantId;
+            }
+
+            const wStatus = document.getElementById('room-seat-w-status');
+            const wCheck = document.getElementById('room-seat-w-check');
+            const wBtn = document.getElementById('room-pick-white-btn');
+            if (seats.w === myUid) {
+                wStatus.textContent = 'Tu bando seleccionado';
+                wCheck.textContent = '✓';
+                wBtn.classList.add('ring-2', 'ring-emerald-600');
+            } else if (seats.w) {
+                wStatus.textContent = 'Ocupado por amigo';
+                wCheck.textContent = '🔒';
+                wBtn.classList.remove('ring-2', 'ring-emerald-600');
+            } else {
+                wStatus.textContent = 'Disponible';
+                wCheck.textContent = '';
+                wBtn.classList.remove('ring-2', 'ring-emerald-600');
+            }
+
+            const bStatus = document.getElementById('room-seat-b-status');
+            const bCheck = document.getElementById('room-seat-b-check');
+            const bBtn = document.getElementById('room-pick-black-btn');
+            if (seats.b === myUid) {
+                bStatus.textContent = 'Tu bando seleccionado';
+                bCheck.textContent = '✓';
+                bBtn.classList.add('ring-2', 'ring-emerald-400');
+            } else if (seats.b) {
+                bStatus.textContent = 'Ocupado por amigo';
+                bCheck.textContent = '🔒';
+                bBtn.classList.remove('ring-2', 'ring-emerald-400');
+            } else {
+                bStatus.textContent = 'Disponible';
+                bCheck.textContent = '';
+                bBtn.classList.remove('ring-2', 'ring-emerald-400');
+            }
+        }
+
+        async function joinOrCreateOnlineRoom(roomId) {
+            const bridge = window.MultiplayerBridge;
+            if (!bridge || !roomId) return;
+            const myUid = bridge.getUid();
+            const roomRef = bridge.getRoomRef(roomId);
             const snap = await bridge.getDoc(roomRef);
             if (!snap.exists()) {
-                // Crear sala nueva con el estado actual
                 const initialPayload = {
                     roomId,
                     variantId: activeVariant,
                     seats: { w: null, b: null },
+                    heartbeats: { w: null, b: null },
+                    forfeitBy: null,
                     serializedState: JSON.stringify(customState),
                     updatedAt: Date.now()
                 };
                 await bridge.setDoc(roomRef, initialPayload);
+                onlineRoomData = initialPayload;
+                updateShareRoomModalUI(initialPayload);
+            } else {
+                const data = snap.data();
+                onlineRoomData = data;
+                if (data.seats?.w === myUid) { onlineMyColor = 'w'; boardFlipped = false; }
+                else if (data.seats?.b === myUid) { onlineMyColor = 'b'; boardFlipped = true; }
+                if (data.variantId && data.variantId !== activeVariant) {
+                    selectVariant(data.variantId);
+                }
+                updateShareRoomModalUI(data);
             }
 
+            startOnlinePresenceTimers();
             if (onlineRoomUnsubscribe) onlineRoomUnsubscribe();
             onlineRoomUnsubscribe = bridge.onSnapshot(roomRef, (docSnap) => {
                 if (!docSnap.exists()) return;
                 const data = docSnap.data();
                 onlineRoomData = data;
-
-                // Detectar si ya tengo asiento en la sala
-                if (data.seats?.w === myUid) onlineMyColor = 'w';
-                else if (data.seats?.b === myUid) onlineMyColor = 'b';
-                else onlineMyColor = null;
-
-                // Actualizar UI del modal de sala
-                const sel = document.getElementById('room-variant-select');
-                if (sel && data.variantId && sel.value !== data.variantId) {
-                    sel.value = data.variantId;
-                }
-
-                const wTakenByOther = data.seats?.w && data.seats.w !== myUid;
-                const bTakenByOther = data.seats?.b && data.seats.b !== myUid;
-
-                document.getElementById('room-seat-w-status').textContent = onlineMyColor === 'w'
-                    ? '✓ Elegido por ti'
-                    : (wTakenByOther ? 'Ocupado por tu amigo' : 'Disponible');
-                document.getElementById('room-seat-b-status').textContent = onlineMyColor === 'b'
-                    ? '✓ Elegido por ti'
-                    : (bTakenByOther ? 'Ocupado por tu amigo' : 'Disponible');
-                document.getElementById('room-seat-w-check').textContent = onlineMyColor === 'w' ? '✅' : '';
-                document.getElementById('room-seat-b-check').textContent = onlineMyColor === 'b' ? '✅' : '';
-
-                document.getElementById('room-pick-white-btn').disabled = Boolean(wTakenByOther);
-                document.getElementById('room-pick-black-btn').disabled = Boolean(bTakenByOther);
-
-                // Cambiar a modo online y aplicar variante + estado sincronizado
-                if (gameMode !== 'online') {
-                    gameMode = 'online';
-                    document.getElementById('mode-bot-btn').className = 'px-2.5 py-1.5 rounded-xl opacity-75 hover:opacity-100 transition';
-                    document.getElementById('mode-local-btn').className = 'px-2.5 py-1.5 rounded-xl opacity-75 hover:opacity-100 transition';
-                    document.getElementById('mode-online-btn').className = 'px-2.5 py-1.5 rounded-xl bg-emerald-600 text-white shadow-xs transition flex items-center gap-1';
-                    document.getElementById('bot-difficulty-select').classList.add('hidden');
-                    document.getElementById('online-room-pill').classList.remove('hidden');
-                }
-
-                if (onlineMyColor) {
-                    boardFlipped = onlineMyColor === 'b';
-                }
+                if (data.seats?.w === myUid) { onlineMyColor = 'w'; boardFlipped = false; }
+                else if (data.seats?.b === myUid) { onlineMyColor = 'b'; boardFlipped = true; }
+                updateShareRoomModalUI(data);
 
                 if (data.variantId && data.variantId !== activeVariant) {
                     isApplyingRemoteSync = true;
@@ -4391,6 +4598,7 @@
                 if (data.serializedState) {
                     try {
                         const remoteState = JSON.parse(data.serializedState);
+                        const wasAlreadyOver = customState && customState.gameOver;
                         isApplyingRemoteSync = true;
                         customState = remoteState;
                         selectedSquare = null;
@@ -4400,6 +4608,11 @@
                         renderVariantActionBar();
                         updateStatusUI();
                         isApplyingRemoteSync = false;
+
+                        if (remoteState.gameOver && !wasAlreadyOver && remoteState.winner) {
+                            customState.gameOver = false;
+                            playVictoryWaveAndFinish(remoteState.winner, remoteState.endReason || 'Partida finalizada.');
+                        }
                     } catch (e) {
                         isApplyingRemoteSync = false;
                     }
@@ -4418,16 +4631,18 @@
             if (!snap.exists()) return;
             const data = snap.data();
             const seats = { ...(data.seats || { w: null, b: null }) };
+            const heartbeats = { ...(data.heartbeats || { w: null, b: null }) };
 
             if (seats[side] && seats[side] !== myUid) return;
-            if (seats.w === myUid) seats.w = null;
-            if (seats.b === myUid) seats.b = null;
+            if (seats.w === myUid) { seats.w = null; heartbeats.w = null; }
+            if (seats.b === myUid) { seats.b = null; heartbeats.b = null; }
             seats[side] = myUid;
+            heartbeats[side] = Date.now();
 
             onlineMyColor = side;
             boardFlipped = side === 'b';
             SoundFX.magic();
-            await bridge.updateDoc(roomRef, { seats, updatedAt: Date.now() });
+            await bridge.updateDoc(roomRef, { seats, heartbeats, forfeitBy: null, updatedAt: Date.now() });
         }
 
         async function onRoomLobbyConfigChange() {
@@ -4441,6 +4656,7 @@
             const roomRef = bridge.getRoomRef(onlineRoomId);
             await bridge.updateDoc(roomRef, {
                 variantId: newVariant,
+                forfeitBy: null,
                 serializedState: JSON.stringify(customState),
                 updatedAt: Date.now()
             });
@@ -4481,7 +4697,9 @@
             updateStatusUI();
         }
 
-        function leaveOnlineRoom() {
+        async function leaveOnlineRoom() {
+            await declareForfeitOnDisconnect();
+            stopOnlinePresenceTimers();
             closeShareRoomModal();
             setGameMode('bot');
             try {
