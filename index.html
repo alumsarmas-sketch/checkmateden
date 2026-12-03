@@ -287,6 +287,22 @@
             animation: armyVanishFade 1.4s ease-out forwards;
         }
 
+        /* Animación de llegada y presencia de pieza enemiga */
+        @keyframes enemyPieceArrivePulse {
+            0% { transform: scale(1.26) translateY(-6px); filter: drop-shadow(0 0 14px rgba(239, 68, 68, 0.9)); }
+            55% { transform: scale(0.95) translateY(0); filter: drop-shadow(0 0 8px rgba(245, 158, 11, 0.75)); }
+            100% { transform: scale(1) translateY(0); }
+        }
+        .enemy-piece-arrive-pulse {
+            animation: enemyPieceArrivePulse 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+        }
+        .enemy-piece-idle {
+            transition: transform 0.22s ease, filter 0.22s ease;
+        }
+        .enemy-piece-idle:hover {
+            transform: scale(1.06) rotate(-2deg);
+        }
+
         /* Rey Ahogado: encadenado y piezas bloqueadoras grises */
         .stalemate-grey-piece {
             filter: grayscale(100%) contrast(0.95) brightness(0.78) drop-shadow(0 3px 5px rgba(0, 0, 0, 0.4)) !important;
@@ -2979,6 +2995,7 @@
             const loserColor = winnerColor === 'w' ? 'b' : 'w';
 
             if (frame) {
+                frame.classList.remove('board-win-white', 'board-win-black', 'board-lose-frame', 'board-quake-shake');
                 if (viewerLost) {
                     frame.classList.add('board-lose-frame', 'board-quake-shake');
                 } else {
@@ -3032,7 +3049,7 @@
             if (gameMode === 'online' && !isApplyingRemoteSync) {
                 pushStateToOnlineRoom();
             }
-            setTimeout(() => openGameOverModal(winnerColor, reasonText), 1150);
+            setTimeout(() => openGameOverModal(winnerColor, reasonText), 950);
         }
 
         function playStalemateCinemaAndFinish(trappedColor, forceReplay = false) {
@@ -3048,12 +3065,13 @@
             customState.gameOver = true;
             customState.winner = 'draw';
             customState.endReason = `Tablas por Rey Ahogado (${trappedColor === 'w' ? 'Blancas' : 'Negras'} sin movimientos legales).`;
+            SoundFX.defeat();
             renderBoard();
             updateStatusUI();
             if (gameMode === 'online' && !isApplyingRemoteSync) {
                 pushStateToOnlineRoom();
             }
-            setTimeout(() => openGameOverModal('draw', customState.endReason), 950);
+            setTimeout(() => openGameOverModal('draw', customState.endReason), 850);
         }
 
         // =========================================================================
@@ -3809,9 +3827,10 @@
                         }
 
                         const wrap = document.createElement('div');
-                        wrap.className = 'piece-visual-wrap w-[82%] h-[82%] relative flex items-center justify-center z-10';
-
-                        // Stalemate: Rey encadenado y bloqueadores grises
+                        const myViewerCol = gameMode === 'online' ? (onlineMyColor || 'w') : (gameMode === 'bot' ? humanColor : customState.turn);
+                        const isEnemyPiece = piece.color !== 'n' && piece.color !== myViewerCol;
+                        const isArrivingEnemy = isEnemyPiece && customState.lastMove && customState.lastMove.toSq === sqName;
+                        wrap.className = `piece-visual-wrap w-[82%] h-[82%] relative flex items-center justify-center z-10 ${isEnemyPiece ? 'enemy-piece-idle' : ''} ${isArrivingEnemy ? 'enemy-piece-arrive-pulse' : ''}`;
                         if (customState.stalemateInfo) {
                             if (piece.type === 'k' && piece.color === customState.stalemateInfo.trappedColor) {
                                 const chainBadge = document.createElement('div');
@@ -4729,49 +4748,69 @@
                             const remoteState = JSON.parse(data.serializedState);
                             const wasAlreadyOver = Boolean(customState && customState.gameOver);
                             const prevTurnCount = customState ? (customState.fullTurnCounter || 0) : -1;
+                            const prevHistoryLen = customState ? (customState.history || []).length : 0;
                             const boardChanged = (remoteState.fullTurnCounter || 0) !== prevTurnCount
-                                || (remoteState.history || []).length !== (customState?.history || []).length
+                                || (remoteState.history || []).length !== prevHistoryLen
                                 || Boolean(remoteState.gameOver);
 
                             const localBomb = onlineMyColor ? customState?.trojanBombId?.[onlineMyColor] : null;
                             const localPairs = onlineMyColor ? customState?.lovePairs?.[onlineMyColor] : null;
+                            const prevBoardSnapshot = customState ? cloneBoard(customState.board) : null;
 
-                            isApplyingRemoteSync = true;
-                            customState = remoteState;
-                            if (onlineMyColor && localBomb && !customState.trojanBombId[onlineMyColor]) {
-                                customState.trojanBombId[onlineMyColor] = localBomb;
-                            }
-                            if (onlineMyColor && localPairs && localPairs.length === 2 && (customState.lovePairs[onlineMyColor] || []).length < 2) {
-                                customState.lovePairs[onlineMyColor] = localPairs;
-                            }
+                            const applyRemoteBoardAndFinish = () => {
+                                isApplyingRemoteSync = true;
+                                customState = remoteState;
+                                if (onlineMyColor && localBomb && !customState.trojanBombId[onlineMyColor]) {
+                                    customState.trojanBombId[onlineMyColor] = localBomb;
+                                }
+                                if (onlineMyColor && localPairs && localPairs.length === 2 && (customState.lovePairs[onlineMyColor] || []).length < 2) {
+                                    customState.lovePairs[onlineMyColor] = localPairs;
+                                }
 
-                            // Solo limpiar los puntos de movimiento si realmente hubo una jugada nueva en el tablero
-                            if (boardChanged) {
-                                selectedSquare = null;
-                                legalTargetsForSelected = [];
-                            } else if (selectedSquare) {
-                                const stillMine = customState.board[selectedSquare.r]?.[selectedSquare.c];
-                                if (stillMine && stillMine.color === customState.turn) {
-                                    legalTargetsForSelected = getLegalMovesForSquare(selectedSquare.r, selectedSquare.c);
-                                } else {
+                                // Solo limpiar los puntos de movimiento si realmente hubo una jugada nueva en el tablero
+                                if (boardChanged) {
                                     selectedSquare = null;
                                     legalTargetsForSelected = [];
+                                } else if (selectedSquare) {
+                                    const stillMine = customState.board[selectedSquare.r]?.[selectedSquare.c];
+                                    if (stillMine && stillMine.color === customState.turn) {
+                                        legalTargetsForSelected = getLegalMovesForSquare(selectedSquare.r, selectedSquare.c);
+                                    } else {
+                                        selectedSquare = null;
+                                        legalTargetsForSelected = [];
+                                    }
+                                }
+
+                                renderBoard();
+                                renderHistoryList();
+                                renderVariantActionBar();
+                                updateStatusUI();
+                                isApplyingRemoteSync = false;
+
+                                const modalHidden = document.getElementById('game-over-modal')?.classList.contains('hidden');
+                                if (remoteState.gameOver && (!wasAlreadyOver || modalHidden)) {
+                                    if (remoteState.winner === 'draw') {
+                                        playStalemateCinemaAndFinish(remoteState.stalemateInfo?.trappedColor || 'w', true);
+                                    } else if (remoteState.winner) {
+                                        playVictoryWaveAndFinish(remoteState.winner, remoteState.endReason || 'Partida finalizada.', true);
+                                    }
+                                }
+                            };
+
+                            // Animar el movimiento de la pieza enemiga recibida en tiempo real
+                            const remoteMove = remoteState.lastMove;
+                            if (boardChanged && remoteMove && remoteMove.fromSq && remoteMove.toSq && remoteMove.fromSq !== 'DROP' && prevBoardSnapshot) {
+                                const { r: fr, c: fc } = parseSquareName(remoteMove.fromSq);
+                                const movedPieceObj = prevBoardSnapshot[fr]?.[fc];
+                                if (movedPieceObj && (!onlineMyColor || movedPieceObj.color !== onlineMyColor)) {
+                                    const pType = movedPieceObj.isMorphic ? (remoteState.morphicCurrentForm || 'morphic') : movedPieceObj.type;
+                                    SoundFX.pieceMove(pType);
+                                    animatePieceSlide(remoteMove.fromSq, remoteMove.toSq, movedPieceObj, applyRemoteBoardAndFinish);
+                                    return;
                                 }
                             }
 
-                            renderBoard();
-                            renderHistoryList();
-                            renderVariantActionBar();
-                            updateStatusUI();
-                            isApplyingRemoteSync = false;
-
-                            if (remoteState.gameOver && !wasAlreadyOver) {
-                                if (remoteState.winner === 'draw') {
-                                    playStalemateCinemaAndFinish(remoteState.stalemateInfo?.trappedColor || 'w', true);
-                                } else if (remoteState.winner) {
-                                    playVictoryWaveAndFinish(remoteState.winner, remoteState.endReason || 'Partida finalizada.', true);
-                                }
-                            }
+                            applyRemoteBoardAndFinish();
                         } catch (e) {
                             isApplyingRemoteSync = false;
                         }
