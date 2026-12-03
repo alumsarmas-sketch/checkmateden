@@ -585,6 +585,9 @@
 
             <!-- Barra de acciones especiales de la variante -->
             <div id="variant-action-bar" class="w-full max-w-[548px] mb-2 hidden"></div>
+
+            <!-- Barra de revisión Post-Partida -->
+            <div id="postgame-replay-bar" class="w-full max-w-[548px] mb-2 hidden">
                 <div class="glass-panel rounded-2xl p-2.5 flex flex-col gap-2 border-2 border-amber-500/40 shadow">
                     <div class="flex flex-wrap items-center justify-between gap-2">
                         <div class="flex items-center gap-1.5">
@@ -2360,13 +2363,16 @@
             const dx = toRect.left - fromRect.left;
             const dy = toRect.top - fromRect.top;
             requestAnimationFrame(() => {
-                ghost.style.transform = `translate(${dx}px, ${dy}px) scale(1.06)`;
+                requestAnimationFrame(() => {
+                    ghost.style.transform = `translate(${dx}px, ${dy}px) scale(1.08)`;
+                });
             });
 
             setTimeout(() => {
+                if (origWrap) origWrap.style.opacity = '1';
                 ghost.remove();
                 onComplete();
-            }, 240);
+            }, 310);
         }
 
         function triggerAtomic3x3BlastVisuals(centerR, centerC, onFinish) {
@@ -4491,7 +4497,7 @@
 
         function startOnlinePresenceTimers() {
             stopOnlinePresenceTimers();
-            onlineHeartbeatTimer = setInterval(async () => {
+            const sendHeartbeatNow = async () => {
                 if (gameMode !== 'online' || !onlineRoomId || !onlineMyColor || !window.MultiplayerBridge) return;
                 try {
                     const roomRef = window.MultiplayerBridge.getRoomRef(onlineRoomId);
@@ -4499,24 +4505,26 @@
                         [`heartbeats.${onlineMyColor}`]: Date.now()
                     });
                 } catch (e) { /* silencioso */ }
-            }, 4000);
+            };
+            sendHeartbeatNow();
+            onlineHeartbeatTimer = setInterval(sendHeartbeatNow, 3000);
 
             onlineDisconnectCheckTimer = setInterval(async () => {
                 if (gameMode !== 'online' || !onlineRoomId || !onlineMyColor || !onlineRoomData || !customState || customState.gameOver) return;
                 const oppCol = onlineMyColor === 'w' ? 'b' : 'w';
                 const oppSeat = onlineRoomData.seats && onlineRoomData.seats[oppCol];
                 const oppHb = onlineRoomData.heartbeats && onlineRoomData.heartbeats[oppCol];
-                if (oppSeat && oppHb && (Date.now() - oppHb > 13000)) {
+                if (oppSeat && oppHb && (Date.now() - oppHb > 10000)) {
                     await triggerOnlineDisconnectForfeit(oppCol);
                 }
-            }, 3000);
+            }, 2500);
         }
 
         async function triggerOnlineDisconnectForfeit(disconnectedColor) {
             if (!customState || customState.gameOver) return;
             const winnerCol = disconnectedColor === 'w' ? 'b' : 'w';
             const reason = `🔌 ${disconnectedColor === 'w' ? 'Blancas' : 'Negras'} se desconectó de la sala. ¡Cuenta como rendición!`;
-            playVictoryWaveAndFinish(winnerCol, reason);
+            playVictoryWaveAndFinish(winnerCol, reason, true);
             if (onlineRoomId && window.MultiplayerBridge) {
                 try {
                     const roomRef = window.MultiplayerBridge.getRoomRef(onlineRoomId);
@@ -4529,7 +4537,7 @@
             }
         }
 
-        window.addEventListener('beforeunload', () => {
+        function notifyImmediateDisconnectForfeit() {
             if (gameMode === 'online' && onlineRoomId && onlineMyColor && window.MultiplayerBridge && customState && !customState.gameOver) {
                 try {
                     const winnerCol = onlineMyColor === 'w' ? 'b' : 'w';
@@ -4543,7 +4551,10 @@
                     });
                 } catch (e) { /* silencioso */ }
             }
-        });
+        }
+
+        window.addEventListener('beforeunload', notifyImmediateDisconnectForfeit);
+        window.addEventListener('pagehide', notifyImmediateDisconnectForfeit);
 
         function populateRoomVariantDropdown() {
             const sel = document.getElementById('room-variant-select');
@@ -4738,7 +4749,7 @@
                     if (data.forfeitBy && customState && !customState.gameOver) {
                         const winCol = data.forfeitBy === 'w' ? 'b' : 'w';
                         const reason = `🔌 ${data.forfeitBy === 'w' ? 'Blancas' : 'Negras'} se desconectó de la sala. ¡Cuenta como rendición!`;
-                        playVictoryWaveAndFinish(winCol, reason);
+                        playVictoryWaveAndFinish(winCol, reason, true);
                         return;
                     }
 
@@ -4746,7 +4757,6 @@
                         try {
                             lastAppliedRemoteStateStr = data.serializedState;
                             const remoteState = JSON.parse(data.serializedState);
-                            const wasAlreadyOver = Boolean(customState && customState.gameOver);
                             const prevTurnCount = customState ? (customState.fullTurnCounter || 0) : -1;
                             const prevHistoryLen = customState ? (customState.history || []).length : 0;
                             const boardChanged = (remoteState.fullTurnCounter || 0) !== prevTurnCount
@@ -4757,7 +4767,7 @@
                             const localPairs = onlineMyColor ? customState?.lovePairs?.[onlineMyColor] : null;
                             const prevBoardSnapshot = customState ? cloneBoard(customState.board) : null;
 
-                            const applyRemoteBoardAndFinish = () => {
+                            const applyRemoteBoardAndFinish = (wasCaptureByEnemy = false, movedPieceType = 'p', destSqForFx = null) => {
                                 isApplyingRemoteSync = true;
                                 customState = remoteState;
                                 if (onlineMyColor && localBomb && !customState.trojanBombId[onlineMyColor]) {
@@ -4785,10 +4795,19 @@
                                 renderHistoryList();
                                 renderVariantActionBar();
                                 updateStatusUI();
+
+                                if (boardChanged && destSqForFx) {
+                                    if (wasCaptureByEnemy) {
+                                        SoundFX.pieceCapture(movedPieceType);
+                                        spawnVariantMagicFlash(destSqForFx, 'crimson');
+                                    } else {
+                                        SoundFX.pieceMove(movedPieceType);
+                                    }
+                                }
+
                                 isApplyingRemoteSync = false;
 
-                                const modalHidden = document.getElementById('game-over-modal')?.classList.contains('hidden');
-                                if (remoteState.gameOver && (!wasAlreadyOver || modalHidden)) {
+                                if (remoteState.gameOver) {
                                     if (remoteState.winner === 'draw') {
                                         playStalemateCinemaAndFinish(remoteState.stalemateInfo?.trappedColor || 'w', true);
                                     } else if (remoteState.winner) {
@@ -4801,16 +4820,22 @@
                             const remoteMove = remoteState.lastMove;
                             if (boardChanged && remoteMove && remoteMove.fromSq && remoteMove.toSq && remoteMove.fromSq !== 'DROP' && prevBoardSnapshot) {
                                 const { r: fr, c: fc } = parseSquareName(remoteMove.fromSq);
+                                const { r: tr, c: tc } = parseSquareName(remoteMove.toSq);
                                 const movedPieceObj = prevBoardSnapshot[fr]?.[fc];
+                                const capturedTargetObj = prevBoardSnapshot[tr]?.[tc];
                                 if (movedPieceObj && (!onlineMyColor || movedPieceObj.color !== onlineMyColor)) {
                                     const pType = movedPieceObj.isMorphic ? (remoteState.morphicCurrentForm || 'morphic') : movedPieceObj.type;
-                                    SoundFX.pieceMove(pType);
-                                    animatePieceSlide(remoteMove.fromSq, remoteMove.toSq, movedPieceObj, applyRemoteBoardAndFinish);
+                                    const wasCap = Boolean(capturedTargetObj);
+                                    isAnimating = true;
+                                    animatePieceSlide(remoteMove.fromSq, remoteMove.toSq, movedPieceObj, () => {
+                                        isAnimating = false;
+                                        applyRemoteBoardAndFinish(wasCap, pType, remoteMove.toSq);
+                                    });
                                     return;
                                 }
                             }
 
-                            applyRemoteBoardAndFinish();
+                            applyRemoteBoardAndFinish(false, 'p', null);
                         } catch (e) {
                             isApplyingRemoteSync = false;
                         }
