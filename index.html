@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Checkmate.com — Chess Deluxe</title>
+    <title>Checkmate Den — Salón de Ajedrez</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -1666,63 +1666,39 @@
             renderBoard();
             updateStatusUI();
             if (gameMode === 'online' && !isApplyingRemoteSync) {
-                pushStateToOnlineRoom();
+                pushStateToOnlineRoom(true);
             } else if (gameMode === 'bot' && customState.turn !== humanColor) {
-                setTimeout(triggerBotTurn, 450);
+                setTimeout(triggerBotTurn, 420);
             }
         }
 
         function autoAssignRemainingLovestruckPairs() {
-            assignRandomLovestruckPairsForColor(lovestruckPickerColor);
-            if (gameMode === 'local' && lovestruckPickerColor === 'w') {
-                document.getElementById('lovestruck-picker-modal').classList.add('hidden');
-                openLocalPassModal(
-                    '💖',
-                    'Turno de las Negras — Enlazar Parejas',
-                    'Blancas ya asignaron sus vínculos. Pasa el dispositivo al Jugador de Negras para elegir sus 2 parejas.',
-                    () => openLovestruckPairPickerForColor('b')
-                );
-                return;
+            const col = lovestruckPickerColor;
+            const already = new Set(customState.lovePairs[col].flat());
+            const candidates = [];
+            for (let r = 0; r < 8; r++) {
+                for (let c = 0; c < 8; c++) {
+                    const p = customState.board[r][c];
+                    if (p && p.color === col && p.type !== 'k' && !already.has(p.id)) {
+                        candidates.push(p.id);
+                    }
+                }
             }
-            document.getElementById('lovestruck-picker-modal').classList.add('hidden');
-            SoundFX.magic();
-            renderBoard();
-            updateStatusUI();
-            if (gameMode === 'online' && !isApplyingRemoteSync) {
-                pushStateToOnlineRoom();
-            } else if (gameMode === 'bot' && customState.turn !== humanColor) {
-                setTimeout(triggerBotTurn, 450);
+            candidates.sort(() => Math.random() - 0.5);
+            while (customState.lovePairs[col].length < 2 && candidates.length >= 2) {
+                customState.lovePairs[col].push([candidates.pop(), candidates.pop()]);
             }
-        }
-
-        function autoAssignRemainingLovestruckPairs() {
-            assignRandomLovestruckPairsForColor(lovestruckPickerColor);
-            if (gameMode === 'local' && lovestruckPickerColor === 'w') {
-                document.getElementById('lovestruck-picker-modal').classList.add('hidden');
-                openLocalPassModal(
-                    '💖',
-                    'Turno de las Negras — Enlazar Parejas',
-                    'Blancas ya asignaron sus vínculos. Pasa el dispositivo al Jugador de Negras para elegir sus 2 parejas.',
-                    () => openLovestruckPairPickerForColor('b')
-                );
-                return;
-            }
-            document.getElementById('lovestruck-picker-modal').classList.add('hidden');
-            SoundFX.magic();
-            renderBoard();
-            updateStatusUI();
-            if (gameMode === 'bot' && customState.turn !== humanColor) {
-                setTimeout(triggerBotTurn, 450);
-            }
+            lovestruckTempSelectedIds = [];
+            confirmLovestruckPairStep();
         }
 
         // =========================================================================
-        // 6. BOMBA DE TROYA, PRIVACIDAD LOCAL Y DELUSIONAL BANS
+        // 6. SELECTOR DE BOMBA OCULTA (TROJAN CHESS) Y MODAL LOCAL
         // =========================================================================
-        let pendingLocalPassCallback = null;
+        let localPassCallback = null;
 
         function openLocalPassModal(icon, title, desc, onConfirm) {
-            pendingLocalPassCallback = onConfirm;
+            localPassCallback = onConfirm;
             document.getElementById('local-pass-icon').textContent = icon;
             document.getElementById('local-pass-title').textContent = title;
             document.getElementById('local-pass-desc').textContent = desc;
@@ -1731,26 +1707,30 @@
 
         function confirmLocalPassModal() {
             document.getElementById('local-pass-modal').classList.add('hidden');
-            if (typeof pendingLocalPassCallback === 'function') {
-                const fn = pendingLocalPassCallback;
-                pendingLocalPassCallback = null;
+            if (typeof localPassCallback === 'function') {
+                const fn = localPassCallback;
+                localPassCallback = null;
                 fn();
+            }
+        }
+
+        function assignRandomTrojanBomb(col) {
+            const candidates = [];
+            for (let r = 0; r < 8; r++) {
+                for (let c = 0; c < 8; c++) {
+                    const p = customState.board[r][c];
+                    if (p && p.color === col && p.type !== 'k') candidates.push(p.id);
+                }
+            }
+            if (candidates.length > 0) {
+                customState.trojanBombId[col] = candidates[Math.floor(Math.random() * candidates.length)];
             }
         }
 
         function openTrojanBombPicker() {
             if (gameMode === 'bot') {
                 const botCol = humanColor === 'w' ? 'b' : 'w';
-                const botPieces = [];
-                for (let r = 0; r < 8; r++) {
-                    for (let c = 0; c < 8; c++) {
-                        const p = customState.board[r][c];
-                        if (p && p.color === botCol && p.type !== 'k') botPieces.push(p.id);
-                    }
-                }
-                if (botPieces.length) {
-                    customState.trojanBombId[botCol] = botPieces[Math.floor(Math.random() * botPieces.length)];
-                }
+                assignRandomTrojanBomb(botCol);
                 openTrojanBombPickerForColor(humanColor);
             } else {
                 openTrojanBombPickerForColor('w');
@@ -1760,41 +1740,35 @@
         function openTrojanBombPickerForColor(col) {
             const modal = document.getElementById('trojan-bomb-modal');
             const box = document.getElementById('trojan-bomb-choices');
-            const titleEl = document.getElementById('trojan-bomb-title');
-            const subEl = document.getElementById('trojan-bomb-subtitle');
-
-            titleEl.textContent = `💣 Caballo de Troya — ${col === 'w' ? 'Blancas' : 'Negras'}`;
-            subEl.innerHTML = gameMode === 'local'
-                ? `Jugador de <strong>${col === 'w' ? 'Blancas' : 'Negras'}</strong>: elige en secreto tu <strong>Bomba Oculta</strong>. Nadie verá dónde está en el tablero.`
-                : `Elige una de tus piezas como <strong>Bomba Oculta</strong>. Si el rival la captura, todo su ejército detonará.`;
-
+            document.getElementById('trojan-bomb-title').textContent = `💣 Caballo de Troya — ${col === 'w' ? 'Blancas' : 'Negras'}`;
             box.innerHTML = '';
+
             for (let r = 0; r < 8; r++) {
                 for (let c = 0; c < 8; c++) {
                     const p = customState.board[r][c];
                     if (p && p.color === col && p.type !== 'k') {
                         const btn = document.createElement('button');
                         btn.className = 'p-2 rounded-xl bg-white hover:bg-amber-100 border border-amber-900/20 flex flex-col items-center justify-center transition';
-                        btn.innerHTML = `<div class="w-9 h-9">${getPieceSVG(p.type, p.color)}</div><span class="text-[10px] font-bold">${getSquareName(r, c)}</span>`;
+                        btn.innerHTML = `<div class="w-9 h-9 flex items-center justify-center">${getPieceSVG(p.type, p.color)}</div><span class="text-[10px] font-bold">${getSquareName(r, c)}</span>`;
                         btn.onclick = () => {
                             customState.trojanBombId[col] = p.id;
                             modal.classList.add('hidden');
                             SoundFX.magic();
-
                             if (gameMode === 'local' && col === 'w') {
                                 openLocalPassModal(
                                     '💣',
                                     'Turno de las Negras — Bomba Oculta',
-                                    'Blancas ya ocultaron su bomba. Pasa el dispositivo al Jugador de Negras para elegir su Bomba Oculta en secreto.',
+                                    'Blancas ya escondieron su bomba. Pasa el dispositivo al Jugador de Negras.',
                                     () => openTrojanBombPickerForColor('b')
                                 );
                                 return;
                             }
-
                             renderBoard();
                             updateStatusUI();
                             if (gameMode === 'online' && !isApplyingRemoteSync) {
-                                pushStateToOnlineRoom();
+                                pushStateToOnlineRoom(true);
+                            } else if (gameMode === 'bot' && customState.turn !== humanColor) {
+                                setTimeout(triggerBotTurn, 420);
                             }
                         };
                         box.appendChild(btn);
@@ -1805,215 +1779,91 @@
         }
 
         function rollDelusionalBans() {
-            customState.bannedIds = [];
+            const banList = [];
             ['w', 'b'].forEach(col => {
-                const pool = [];
+                const candidates = [];
                 for (let r = 0; r < 8; r++) {
                     for (let c = 0; c < 8; c++) {
                         const p = customState.board[r][c];
-                        if (p && p.color === col && p.type !== 'k') pool.push(p.id);
+                        if (p && p.color === col && p.type !== 'k') candidates.push(p.id);
                     }
                 }
-                pool.sort(() => Math.random() - 0.5);
-                customState.bannedIds.push(...pool.slice(0, 2));
+                candidates.sort(() => Math.random() - 0.5);
+                banList.push(...candidates.slice(0, 2));
             });
+            customState.bannedIds = banList;
         }
 
         // =========================================================================
-        // 7. MOTOR DE REGLAS, MOVIMIENTOS, BLOQUEOS Y DETECCIÓN DE JAQUES
+        // 7. MOTOR DE REGLAS Y MOVIMIENTOS LEGALES DE LAS 14 VARIANTES
         // =========================================================================
         function isWallBlockingStep(r1, c1, r2, c2) {
-            if (activeVariant !== 'quoridor' || customState.walls.length === 0) return false;
-            const dr = r2 - r1;
-            const dc = c2 - c1;
-
-            // Movimiento vertical (arriba / abajo)
-            if (dr !== 0 && dc === 0) {
-                const topR = Math.min(r1, r2);
-                return customState.walls.some(w => w.dir === 'h' && w.r === topR && (w.c === c1 || w.c + 1 === c1));
+            if (activeVariant !== 'quoridor' || !customState || !customState.walls) return false;
+            if (r1 === r2 && Math.abs(c1 - c2) === 1) {
+                const minC = Math.min(c1, c2);
+                return customState.walls.some(w => w.dir === 'v' && w.c === minC && (w.r === r1 || w.r + 1 === r1));
             }
-            // Movimiento horizontal (izquierda / derecha)
-            if (dc !== 0 && dr === 0) {
-                const leftC = Math.min(c1, c2);
-                return customState.walls.some(w => w.dir === 'v' && w.c === leftC && (w.r === r1 || w.r + 1 === r1));
+            if (c1 === c2 && Math.abs(r1 - r2) === 1) {
+                const minR = Math.min(r1, r2);
+                return customState.walls.some(w => w.dir === 'h' && w.r === minR && (w.c === c1 || w.c + 1 === c1));
             }
             return false;
         }
 
-        function getPseudoMovesForPiece(b, r, c, attackOnly = false) {
-            const piece = b[r][c];
-            if (!piece) return [];
+        function getPseudoMovesForPiece(b, r, c, includeCastling = true) {
+            const p = b[r][c];
+            if (!p) return [];
+            const color = p.color;
+            if (color === 'n') return [];
 
-            // Morphic solo puede moverse cuando ya fue capturado y heredó habilidades
-            let effType = piece.type;
-            if (piece.isMorphic) {
-                effType = customState.morphicCurrentForm;
-                if (effType === 'morphic' || piece.color === 'n') return [];
+            if (activeVariant === 'delusional' && customState && customState.bannedIds.includes(p.id)) {
+                return [];
             }
-
-            // En Delusional Chess, las piezas vetadas (🚫) no pueden moverse ni dar jaque
-            if (activeVariant === 'delusional' && customState.bannedIds.includes(piece.id)) {
+            if (activeVariant === 'mafia' && p.sabotageTurns > 0) {
                 return [];
             }
 
-            // En Mafia Chess, las piezas saboteadas (🕸️) quedan congeladas durante 1 turno
-            if (activeVariant === 'mafia' && piece.sabotageTurns && piece.sabotageTurns > 0) {
-                return [];
-            }
-
-            // En Shapeshifter Chess, si acabas de capturar a Morphic, debes mover a Morphic en este turno de control
-            if (!attackOnly && activeVariant === 'shapeshifter' && morphicControlPending) {
-                if (!piece.isMorphic) return [];
-            }
-
-            // En Lovestruck Chess, si hay un turno extra obligatorio con la pareja vinculada, solo ella puede mover
-            if (!attackOnly && activeVariant === 'lovestruck' && customState.lovePendingPartnerId) {
-                if (piece.id !== customState.lovePendingPartnerId) return [];
-            }
+            const effectiveType = p.isMorphic ? (customState ? customState.morphicCurrentForm : 'morphic') : p.type;
+            if (effectiveType === 'morphic') return [];
 
             const moves = [];
-            const color = piece.color;
-            const enemy = color === 'w' ? 'b' : 'w';
-
+            const inBounds = (nr, nc) => nr >= 0 && nr < 8 && nc >= 0 && nc < 8;
             const canCaptureTarget = (target) => {
                 if (!target) return false;
-                // No se puede capturar directamente al Rey en NINGÚN modo (excepto Fog Chess y Atomic Chess)
-                if (target.type === 'k' && activeVariant !== 'fog' && activeVariant !== 'atomic') {
-                    return false;
-                }
-                // Morphic puede ser capturado si es neutral ('n') o pertenece al bando oponente
-                if (target.isMorphic) {
-                    return target.color !== color;
-                }
+                if (target.isMorphic && target.color === 'n') return true;
                 if (target.color === color) return false;
-                if (target.shieldTurns && target.shieldTurns > 0) return false;
-                if (activeVariant === 'atomic' && effType === 'k') return false;
+                if (activeVariant === 'atomic' && effectiveType === 'k') return false;
+                if (activeVariant === 'mafia' && target.shieldTurns > 0) return false;
                 return true;
             };
 
-            // Quoridor Chess: 1 Peón por bando que avanza 1 casilla ortogonal
-            if (activeVariant === 'quoridor' && effType === 'p') {
-                const dirs = [[-1, 0], [1, 0], [0, -1], [0, 1]];
-                for (const [dr, dc] of dirs) {
-                    const nr = r + dr, nc = c + dc;
-                    if (nr >= 0 && nr < 8 && nc >= 0 && nc < 8) {
-                        if (!isWallBlockingStep(r, c, nr, nc) && !b[nr][nc]) {
-                            moves.push({ fromR: r, fromC: c, toR: nr, toC: nc });
-                        }
-                    }
+            const addStep = (nr, nc, extra = {}) => {
+                if (!inBounds(nr, nc)) return false;
+                if (isWallBlockingStep(r, c, nr, nc)) return false;
+                const target = b[nr][nc];
+                if (!target) {
+                    moves.push({ fromR: r, fromC: c, toR: nr, toC: nc, ...extra });
+                    return true;
                 }
-                return moves;
-            }
-
-            // Peón estándar
-            if (effType === 'p') {
-                const dir = color === 'w' ? -1 : 1;
-                const startRow = color === 'w' ? 6 : 1;
-                const promoRow = color === 'w' ? 0 : 7;
-
-                if (!attackOnly) {
-                    const r1 = r + dir;
-                    if (r1 >= 0 && r1 < 8 && !b[r1][c]) {
-                        moves.push({ fromR: r, fromC: c, toR: r1, toC: c, isPromotion: r1 === promoRow });
-                        const r2 = r + dir * 2;
-                        if (r === startRow && !b[r2][c]) {
-                            moves.push({ fromR: r, fromC: c, toR: r2, toC: c, isDoublePawn: true });
-                        }
-                    }
+                if (canCaptureTarget(target)) {
+                    moves.push({ fromR: r, fromC: c, toR: nr, toC: nc, isCapture: true, ...extra });
                 }
+                return false;
+            };
 
-                for (const dc of [-1, 1]) {
-                    const nr = r + dir, nc = c + dc;
-                    if (nr >= 0 && nr < 8 && nc >= 0 && nc < 8) {
-                        const target = b[nr][nc];
-                        if (attackOnly) {
-                            moves.push({ fromR: r, fromC: c, toR: nr, toC: nc });
-                        } else if (canCaptureTarget(target)) {
-                            moves.push({ fromR: r, fromC: c, toR: nr, toC: nc, isPromotion: nr === promoRow });
-                        } else if (
-                            customState.enPassantTarget &&
-                            customState.enPassantTarget.r === nr &&
-                            customState.enPassantTarget.c === nc
-                        ) {
-                            const epVictim = b[r][nc];
-                            if (epVictim && epVictim.color === enemy && !(epVictim.shieldTurns > 0)) {
-                                moves.push({ fromR: r, fromC: c, toR: nr, toC: nc, isEnPassant: true });
-                            }
-                        }
-                    }
-                }
-                return moves;
-            }
-
-            // Caballo
-            if (effType === 'n') {
-                const jumps = [[-2, -1], [-2, 1], [-1, -2], [-1, 2], [1, -2], [1, 2], [2, -1], [2, 1]];
-                for (const [dr, dc] of jumps) {
-                    const nr = r + dr, nc = c + dc;
-                    if (nr >= 0 && nr < 8 && nc >= 0 && nc < 8) {
-                        const target = b[nr][nc];
-                        if (!target || attackOnly || canCaptureTarget(target)) {
-                            moves.push({ fromR: r, fromC: c, toR: nr, toC: nc });
-                        }
-                    }
-                }
-                return moves;
-            }
-
-            // Rey
-            if (effType === 'k') {
-                for (let dr = -1; dr <= 1; dr++) {
-                    for (let dc = -1; dc <= 1; dc++) {
-                        if (dr === 0 && dc === 0) continue;
-                        const nr = r + dr, nc = c + dc;
-                        if (nr >= 0 && nr < 8 && nc >= 0 && nc < 8) {
-                            const target = b[nr][nc];
-                            if (!target || attackOnly || canCaptureTarget(target)) {
-                                moves.push({ fromR: r, fromC: c, toR: nr, toC: nc });
-                            }
-                        }
-                    }
-                }
-                // Enroques
-                if (!attackOnly && !piece.hasMoved && !isKingInCheckCustom(b, color)) {
-                    const row = color === 'w' ? 7 : 0;
-                    if (r === row && c === 4) {
-                        // Corto
-                        const rRook = b[row][7];
-                        if (rRook && rRook.type === 'r' && rRook.color === color && !rRook.hasMoved && !b[row][5] && !b[row][6]) {
-                            if (!isSquareAttackedBy(b, row, 5, enemy) && !isSquareAttackedBy(b, row, 6, enemy)) {
-                                moves.push({ fromR: row, fromC: 4, toR: row, toC: 6, castle: 'k' });
-                            }
-                        }
-                        // Largo
-                        const lRook = b[row][0];
-                        if (lRook && lRook.type === 'r' && lRook.color === color && !lRook.hasMoved && !b[row][1] && !b[row][2] && !b[row][3]) {
-                            if (!isSquareAttackedBy(b, row, 3, enemy) && !isSquareAttackedBy(b, row, 2, enemy)) {
-                                moves.push({ fromR: row, fromC: 4, toR: row, toC: 2, castle: 'q' });
-                            }
-                        }
-                    }
-                }
-                return moves;
-            }
-
-            // Piezas deslizantes: Torre, Alfil, Dama
-            const dirs = [];
-            if (effType === 'r' || effType === 'q') dirs.push([-1, 0], [1, 0], [0, -1], [0, 1]);
-            if (effType === 'b' || effType === 'q') dirs.push([-1, -1], [-1, 1], [1, -1], [1, 1]);
-
-            for (const [dr, dc] of dirs) {
+            const addRay = (dr, dc) => {
                 let nr = r + dr, nc = c + dc;
                 let ghostUsed = false;
-                while (nr >= 0 && nr < 8 && nc >= 0 && nc < 8) {
+                while (inBounds(nr, nc)) {
+                    if (isWallBlockingStep(nr - dr, nc - dc, nr, nc)) break;
                     const target = b[nr][nc];
                     if (!target) {
                         moves.push({ fromR: r, fromC: c, toR: nr, toC: nc });
                     } else {
-                        if (attackOnly || canCaptureTarget(target)) {
-                            moves.push({ fromR: r, fromC: c, toR: nr, toC: nc });
+                        if (canCaptureTarget(target)) {
+                            moves.push({ fromR: r, fromC: c, toR: nr, toC: nc, isCapture: true });
                         }
-                        if (piece.ghostStep && !ghostUsed && !attackOnly) {
+                        if (activeVariant === 'mafia' && p.ghostStep && !ghostUsed) {
                             ghostUsed = true;
                         } else {
                             break;
@@ -2022,137 +1872,186 @@
                     nr += dr;
                     nc += dc;
                 }
-            }
+            };
 
+            if (effectiveType === 'p') {
+                const dir = color === 'w' ? -1 : 1;
+                const startRow = color === 'w' ? 6 : 1;
+                const promoRow = color === 'w' ? 0 : 7;
+
+                const nr1 = r + dir;
+                if (inBounds(nr1, c) && !isWallBlockingStep(r, c, nr1, c) && !b[nr1][c]) {
+                    moves.push({ fromR: r, fromC: c, toR: nr1, toC: c, isPromotion: nr1 === promoRow && activeVariant !== 'quoridor' });
+                    const nr2 = r + dir * 2;
+                    if (r === startRow && activeVariant !== 'quoridor' && inBounds(nr2, c) && !b[nr2][c]) {
+                        moves.push({ fromR: r, fromC: c, toR: nr2, toC: c, isDoublePawn: true });
+                    }
+                }
+
+                if (activeVariant === 'quoridor') {
+                    // En Quoridor el peón también puede moverse lateralmente 1 casilla y saltar sobre el peón rival
+                    for (const [dr, dc] of [[0, -1], [0, 1], [-dir, 0]]) {
+                        const sr = r + dr, sc = c + dc;
+                        if (inBounds(sr, sc) && !isWallBlockingStep(r, c, sr, sc) && !b[sr][sc]) {
+                            moves.push({ fromR: r, fromC: c, toR: sr, toC: sc });
+                        }
+                    }
+                    for (const [dr, dc] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+                        const mr = r + dr, mc = c + dc;
+                        if (inBounds(mr, mc) && b[mr][mc] && !isWallBlockingStep(r, c, mr, mc)) {
+                            const jr = mr + dr, jc = mc + dc;
+                            if (inBounds(jr, jc) && !b[jr][jc] && !isWallBlockingStep(mr, mc, jr, jc)) {
+                                moves.push({ fromR: r, fromC: c, toR: jr, toC: jc });
+                            }
+                        }
+                    }
+                    return moves;
+                }
+
+                for (const dc of [-1, 1]) {
+                    const nc = c + dc;
+                    if (!inBounds(nr1, nc)) continue;
+                    const target = b[nr1][nc];
+                    if (target && canCaptureTarget(target)) {
+                        moves.push({ fromR: r, fromC: c, toR: nr1, toC: nc, isCapture: true, isPromotion: nr1 === promoRow });
+                    } else if (!target && customState && customState.enPassantTarget && customState.enPassantTarget.r === nr1 && customState.enPassantTarget.c === nc) {
+                        moves.push({ fromR: r, fromC: c, toR: nr1, toC: nc, isCapture: true, isEnPassant: true });
+                    }
+                }
+            } else if (effectiveType === 'n') {
+                for (const [dr, dc] of [[-2, -1], [-2, 1], [-1, -2], [-1, 2], [1, -2], [1, 2], [2, -1], [2, 1]]) {
+                    addStep(r + dr, c + dc);
+                }
+            } else if (effectiveType === 'b') {
+                addRay(-1, -1); addRay(-1, 1); addRay(1, -1); addRay(1, 1);
+            } else if (effectiveType === 'r') {
+                addRay(-1, 0); addRay(1, 0); addRay(0, -1); addRay(0, 1);
+            } else if (effectiveType === 'q') {
+                addRay(-1, -1); addRay(-1, 1); addRay(1, -1); addRay(1, 1);
+                addRay(-1, 0); addRay(1, 0); addRay(0, -1); addRay(0, 1);
+            } else if (effectiveType === 'k') {
+                for (let dr = -1; dr <= 1; dr++) {
+                    for (let dc = -1; dc <= 1; dc++) {
+                        if (dr !== 0 || dc !== 0) addStep(r + dr, c + dc);
+                    }
+                }
+                if (includeCastling && !p.hasMoved && !(customState && p.isMorphic)) {
+                    const homeRow = color === 'w' ? 7 : 0;
+                    if (r === homeRow && c === 4 && !isKingInCheckCustom(b, color)) {
+                        const enemy = color === 'w' ? 'b' : 'w';
+                        const rookK = b[homeRow][7];
+                        if (rookK && rookK.type === 'r' && rookK.color === color && !rookK.hasMoved && !b[homeRow][5] && !b[homeRow][6]) {
+                            if (!isSquareAttackedBy(b, homeRow, 5, enemy) && !isSquareAttackedBy(b, homeRow, 6, enemy)) {
+                                moves.push({ fromR: r, fromC: c, toR: homeRow, toC: 6, isCastle: 'K' });
+                            }
+                        }
+                        const rookQ = b[homeRow][0];
+                        if (rookQ && rookQ.type === 'r' && rookQ.color === color && !rookQ.hasMoved && !b[homeRow][1] && !b[homeRow][2] && !b[homeRow][3]) {
+                            if (!isSquareAttackedBy(b, homeRow, 3, enemy) && !isSquareAttackedBy(b, homeRow, 2, enemy)) {
+                                moves.push({ fromR: r, fromC: c, toR: homeRow, toC: 2, isCastle: 'Q' });
+                            }
+                        }
+                    }
+                }
+            }
             return moves;
         }
 
-        function isSquareAttackedBy(b, sqR, sqC, attackerColor) {
+        function isSquareAttackedBy(b, tr, tc, attackerColor) {
             for (let r = 0; r < 8; r++) {
                 for (let c = 0; c < 8; c++) {
                     const p = b[r][c];
-                    if (!p) continue;
-                    if (p.color !== attackerColor) continue;
-                    const pseudo = getPseudoMovesForPiece(b, r, c, true);
-                    if (pseudo.some(m => m.toR === sqR && m.toC === sqC)) {
-                        return true;
+                    if (p && p.color === attackerColor) {
+                        const moves = getPseudoMovesForPiece(b, r, c, false);
+                        if (moves.some(m => m.toR === tr && m.toC === tc)) return true;
                     }
                 }
             }
             return false;
         }
 
-        function isKingInCheckCustom(b, kingColor) {
-            if (activeVariant === 'quoridor' || activeVariant === 'fog') return false;
+        function isKingInCheckCustom(b, color) {
+            if (activeVariant === 'fog' || activeVariant === 'quoridor') return false;
             let kr = -1, kc = -1;
             for (let r = 0; r < 8; r++) {
                 for (let c = 0; c < 8; c++) {
-                    if (b[r][c] && b[r][c].type === 'k' && b[r][c].color === kingColor) {
-                        kr = r; kc = c; break;
+                    const p = b[r][c];
+                    if (p && p.type === 'k' && p.color === color) {
+                        kr = r; kc = c;
+                        break;
                     }
                 }
             }
             if (kr === -1) return true;
-            const enemy = kingColor === 'w' ? 'b' : 'w';
+            const enemy = color === 'w' ? 'b' : 'w';
             return isSquareAttackedBy(b, kr, kc, enemy);
         }
 
-        function simulateMoveOnBoard(b, moveObj) {
+        function simulateMoveOnBoard(b, move) {
             const sim = cloneBoard(b);
-            if (moveObj.isDrop) {
-                sim[moveObj.toR][moveObj.toC] = {
-                    id: `drop_${Date.now()}_${Math.random()}`,
-                    type: moveObj.dropType,
-                    color: moveObj.dropColor,
-                    hasMoved: true
-                };
+            if (move.isDrop) {
+                sim[move.toR][move.toC] = { id: 'sim_drop', type: move.dropType, color: move.color, hasMoved: true };
                 return sim;
             }
+            const piece = sim[move.fromR][move.fromC];
+            if (!piece) return sim;
+            const target = sim[move.toR][move.toC];
 
-            const mover = sim[moveObj.fromR][moveObj.fromC];
-            if (!mover) return sim;
-            const target = sim[moveObj.toR][moveObj.toC];
-
-            // Shapeshifter Chess: al capturar a Morphic, la pieza capturadora vuelve a su origen y Morphic pasa a ser controlado por el capturador
-            if (activeVariant === 'shapeshifter' && target && target.isMorphic) {
-                sim[moveObj.toR][moveObj.toC] = {
-                    ...target,
-                    color: mover.color,
-                    hasMoved: true
-                };
-                return sim;
-            }
-
-            sim[moveObj.fromR][moveObj.fromC] = null;
-            if (moveObj.isEnPassant) {
-                sim[moveObj.fromR][moveObj.toC] = null;
-            }
-            if (moveObj.castle === 'k') {
-                sim[moveObj.fromR][5] = sim[moveObj.fromR][7];
-                sim[moveObj.fromR][7] = null;
-            } else if (moveObj.castle === 'q') {
-                sim[moveObj.fromR][3] = sim[moveObj.fromR][0];
-                sim[moveObj.fromR][0] = null;
-            }
-
-            const placed = { ...mover, hasMoved: true };
-            if (moveObj.promoteTo) placed.type = moveObj.promoteTo;
-            sim[moveObj.toR][moveObj.toC] = placed;
-
-            // Lovestruck Chess: captura en cadena de la pareja vinculada
-            const wasCapture = Boolean(target) || Boolean(moveObj.isEnPassant);
-            if (activeVariant === 'lovestruck' && target) {
-                const enemyCol = target.color;
-                const pair = (customState.lovePairs[enemyCol] || []).find(pr => pr.includes(target.id));
-                if (pair) {
-                    const partnerId = pair[0] === target.id ? pair[1] : pair[0];
-                    const partnerFound = findPieceById(sim, partnerId);
-                    if (partnerFound) {
-                        sim[partnerFound.r][partnerFound.c] = null;
-                    }
-                }
-            }
-
-            // Atomic Chess: explosión 3x3
-            if (activeVariant === 'atomic' && wasCapture) {
+            if (activeVariant === 'atomic' && (move.isCapture || target)) {
+                sim[move.fromR][move.fromC] = null;
+                sim[move.toR][move.toC] = null;
                 for (let dr = -1; dr <= 1; dr++) {
                     for (let dc = -1; dc <= 1; dc++) {
-                        const er = moveObj.toR + dr, ec = moveObj.toC + dc;
-                        if (er >= 0 && er < 8 && ec >= 0 && ec < 8) {
-                            sim[er][ec] = null;
+                        const nr = move.toR + dr, nc = move.toC + dc;
+                        if (nr >= 0 && nr < 8 && nc >= 0 && nc < 8 && sim[nr][nc] && sim[nr][nc].type !== 'p') {
+                            sim[nr][nc] = null;
                         }
                     }
                 }
+                return sim;
             }
 
+            if (move.isEnPassant) {
+                const capR = piece.color === 'w' ? move.toR + 1 : move.toR - 1;
+                sim[capR][move.toC] = null;
+            }
+            if (move.isCastle === 'K') {
+                sim[move.fromR][5] = sim[move.fromR][7];
+                sim[move.fromR][7] = null;
+            } else if (move.isCastle === 'Q') {
+                sim[move.fromR][3] = sim[move.fromR][0];
+                sim[move.fromR][0] = null;
+            }
+
+            sim[move.toR][move.toC] = piece;
+            sim[move.fromR][move.fromC] = null;
+            if (move.isPromotion) {
+                piece.type = move.promoteTo || 'q';
+            }
             return sim;
         }
 
         function getLegalMovesForSquare(r, c) {
             const p = customState.board[r][c];
-            if (!p) return [];
-            const turnCol = customState.turn;
-            if (p.color !== turnCol) return [];
+            if (!p || p.color !== customState.turn) return [];
 
-            const pseudo = getPseudoMovesForPiece(customState.board, r, c, false);
+            if (activeVariant === 'shapeshifter' && morphicControlPending && !p.isMorphic) {
+                return [];
+            }
+            if (activeVariant === 'lovestruck' && customState.lovePendingPartnerId && p.id !== customState.lovePendingPartnerId) {
+                return [];
+            }
+
+            const pseudo = getPseudoMovesForPiece(customState.board, r, c, true);
+            if (activeVariant === 'fog' || activeVariant === 'quoridor') return pseudo;
+
             return pseudo.filter(m => {
                 const sim = simulateMoveOnBoard(customState.board, m);
-                // En Atomic Chess, no puedes explotar tu propio Rey ni dejar tu Rey en jaque
                 if (activeVariant === 'atomic') {
-                    let myKingAlive = false;
-                    let enemyKingAlive = false;
-                    for (let rr = 0; rr < 8; rr++) {
-                        for (let cc = 0; cc < 8; cc++) {
-                            if (sim[rr][cc] && sim[rr][cc].type === 'k') {
-                                if (sim[rr][cc].color === turnCol) myKingAlive = true;
-                                else enemyKingAlive = true;
-                            }
-                        }
-                    }
+                    const myKingAlive = sim.some(row => row.some(x => x && x.type === 'k' && x.color === p.color));
                     if (!myKingAlive) return false;
-                    if (!enemyKingAlive) return true;
                 }
-                return !isKingInCheckCustom(sim, turnCol);
+                return !isKingInCheckCustom(sim, p.color);
             });
         }
 
@@ -2162,200 +2061,58 @@
                 for (let c = 0; c < 8; c++) {
                     const p = customState.board[r][c];
                     if (p && p.color === color) {
-                        const prevTurn = customState.turn;
-                        customState.turn = color;
-                        const legal = getLegalMovesForSquare(r, c);
-                        customState.turn = prevTurn;
-                        all.push(...legal);
+                        all.push(...getLegalMovesForSquare(r, c));
                     }
                 }
             }
-
-            // Invocaciones de Crazyhouse
             if (activeVariant === 'crazyhouse' && customState.pockets[color].length > 0) {
-                const uniqueTypes = [...new Set(customState.pockets[color])];
-                for (const dtype of uniqueTypes) {
+                const uniqueDrops = [...new Set(customState.pockets[color])];
+                for (const dt of uniqueDrops) {
                     for (let r = 0; r < 8; r++) {
-                        if (dtype === 'p' && (r === 0 || r === 7)) continue;
+                        if (dt === 'p' && (r === 0 || r === 7)) continue;
                         for (let c = 0; c < 8; c++) {
                             if (!customState.board[r][c]) {
-                                const dropMove = { isDrop: true, dropType: dtype, dropColor: color, toR: r, toC: c };
+                                const dropMove = { isDrop: true, dropType: dt, color, toR: r, toC: c };
                                 const sim = simulateMoveOnBoard(customState.board, dropMove);
-                                if (!isKingInCheckCustom(sim, color)) {
-                                    all.push(dropMove);
-                                }
+                                if (!isKingInCheckCustom(sim, color)) all.push(dropMove);
                             }
                         }
                     }
                 }
             }
-
             return all;
         }
 
         // =========================================================================
-        // 8. EJECUCIÓN DE JUGADAS, ANIMACIONES Y REGLAS DE CADA VARIANTE
+        // 8. INTERACCIÓN CON EL TABLERO, EJECUCIÓN DE JUGADAS Y EFECTOS VISUALES
         // =========================================================================
-        function handleSquareClick(r, c) {
-            if (customState.gameOver || isAnimating) return;
-            if (gameMode === 'bot' && customState.turn !== humanColor) return;
-            if (gameMode === 'online') {
-                if (!onlineMyColor) {
-                    openShareRoomModal();
-                    return;
-                }
-                if (activeVariant === 'trojan' && (!customState.trojanBombId.w || !customState.trojanBombId.b)) {
-                    if (!customState.trojanBombId[onlineMyColor]) {
-                        openTrojanBombPickerForColor(onlineMyColor);
-                    } else {
-                        document.getElementById('status-message').textContent = '⏳ Esperando a que tu amigo elija su Bomba Oculta...';
-                    }
-                    return;
-                }
-                if (activeVariant === 'lovestruck' && ((customState.lovePairs.w || []).length < 2 || (customState.lovePairs.b || []).length < 2)) {
-                    if ((customState.lovePairs[onlineMyColor] || []).length < 2) {
-                        openLovestruckPairPickerForColor(onlineMyColor);
-                    } else {
-                        document.getElementById('status-message').textContent = '⏳ Esperando a que tu amigo enlace sus 2 parejas...';
-                    }
-                    return;
-                }
-                if (customState.turn !== onlineMyColor) return;
-            }
-
-            const clickedPiece = customState.board[r][c];
-            const turnCol = customState.turn;
-
-            // Modo colocar muro en Quoridor
-            if (activeVariant === 'quoridor' && quoridorWallMode) {
-                placeQuoridorWall(r, c, quoridorWallMode, turnCol);
-                return;
-            }
-
-            // Modo acción Mercado Negro en Mafia Chess
-            if (activeVariant === 'mafia' && mafiaActionMode) {
-                executeMafiaTargetedSpell(r, c);
-                return;
-            }
-
-            // Modo invocar pieza desde Reserva en Crazyhouse
-            if (activeVariant === 'crazyhouse' && selectedPocketPiece) {
-                if (!clickedPiece && !(selectedPocketPiece === 'p' && (r === 0 || r === 7))) {
-                    const dropMove = { isDrop: true, dropType: selectedPocketPiece, dropColor: turnCol, toR: r, toC: c };
-                    const sim = simulateMoveOnBoard(customState.board, dropMove);
-                    if (!isKingInCheckCustom(sim, turnCol)) {
-                        selectedPocketPiece = null;
-                        executeCustomMove(dropMove);
-                        return;
-                    }
-                }
-                selectedPocketPiece = null;
-                renderBoard();
-                return;
-            }
-
-            // Si hay una casilla seleccionada y hacemos clic en un destino legal
-            if (selectedSquare) {
-                const chosenMove = legalTargetsForSelected.find(m => m.toR === r && m.toC === c);
-                if (chosenMove) {
-                    if (chosenMove.isPromotion && activeVariant !== 'quoridor') {
-                        pendingPromotionMove = chosenMove;
-                        openPromotionModal(turnCol);
-                        return;
-                    }
-                    executeCustomMove(chosenMove);
-                    return;
-                }
-            }
-
-            // Seleccionar o deseleccionar pieza propia cómodamente
-            if (clickedPiece && clickedPiece.color === turnCol) {
-                if (selectedSquare && selectedSquare.r === r && selectedSquare.c === c) {
-                    selectedSquare = null;
-                    legalTargetsForSelected = [];
-                } else {
-                    selectedSquare = { r, c };
-                    legalTargetsForSelected = getLegalMovesForSquare(r, c);
-                }
-                renderBoard();
-            } else {
-                selectedSquare = null;
-                legalTargetsForSelected = [];
-                renderBoard();
-            }
-        }
-
-        function openPromotionModal(color) {
-            const modal = document.getElementById('promotion-modal');
-            const box = document.getElementById('promotion-choices');
-            box.innerHTML = '';
-            ['q', 'r', 'b', 'n'].forEach(t => {
-                const btn = document.createElement('button');
-                btn.className = 'p-2 rounded-2xl bg-white hover:bg-amber-100 border border-amber-900/20 flex items-center justify-center transition';
-                btn.innerHTML = `<div class="w-11 h-11">${getPieceSVG(t, color)}</div>`;
-                btn.onclick = () => {
-                    modal.classList.add('hidden');
-                    const m = { ...pendingPromotionMove, promoteTo: t };
-                    pendingPromotionMove = null;
-                    executeCustomMove(m);
-                };
-                box.appendChild(btn);
-            });
-            modal.classList.remove('hidden');
-        }
-
-        function executeCustomMove(moveObj) {
-            selectedSquare = null;
-            legalTargetsForSelected = [];
-
-            // Lucky Chess: duelo de dados si hay captura (excepto sobre el Rey)
-            if (activeVariant === 'lucky' && !moveObj.isDrop) {
-                const target = customState.board[moveObj.toR][moveObj.toC];
-                if (target && target.type !== 'k') {
-                    pendingLuckyDuel = moveObj;
-                    openLuckyDiceModal(customState.board[moveObj.fromR][moveObj.fromC], target);
-                    return;
-                }
-            }
-
-            if (moveObj.isDrop) {
-                finalizeCustomMove(moveObj);
-                return;
-            }
-
-            const fromSq = getSquareName(moveObj.fromR, moveObj.fromC);
-            const toSq = getSquareName(moveObj.toR, moveObj.toC);
-            const movingPiece = customState.board[moveObj.fromR][moveObj.fromC];
-
-            isAnimating = true;
-            animatePieceSlide(fromSq, toSq, movingPiece, () => {
-                isAnimating = false;
-                finalizeCustomMove(moveObj);
-            });
+        function spawnVariantMagicFlash(sqName, styleClass = 'gold') {
+            const cell = document.querySelector(`[data-sq="${sqName}"]`);
+            if (!cell) return;
+            const flash = document.createElement('div');
+            flash.className = `magic-flash-${styleClass}`;
+            cell.appendChild(flash);
+            setTimeout(() => flash.remove(), 900);
         }
 
         function animatePieceSlide(fromSq, toSq, pieceObj, onComplete) {
             const grid = document.getElementById('chess-board-grid');
-            const fromCell = grid ? grid.querySelector(`[data-sq="${fromSq}"]`) : null;
-            const toCell = grid ? grid.querySelector(`[data-sq="${toSq}"]`) : null;
-            if (!grid || !fromCell || !toCell || fromSq === toSq || !pieceObj) {
+            const fromCell = document.querySelector(`[data-sq="${fromSq}"]`);
+            const toCell = document.querySelector(`[data-sq="${toSq}"]`);
+            if (!grid || !fromCell || !toCell || !pieceObj) {
                 onComplete();
                 return;
             }
-
             const gridRect = grid.getBoundingClientRect();
             const fromRect = fromCell.getBoundingClientRect();
             const toRect = toCell.getBoundingClientRect();
 
-            const origWrap = fromCell.querySelector('.piece-visual-wrap');
-            if (origWrap) origWrap.style.opacity = '0';
-
             const ghost = document.createElement('div');
             ghost.className = 'sliding-piece-ghost';
-            ghost.style.width = `${fromRect.width}px`;
-            ghost.style.height = `${fromRect.height}px`;
-            ghost.style.left = `${fromRect.left - gridRect.left}px`;
-            ghost.style.top = `${fromRect.top - gridRect.top}px`;
+            ghost.style.width = `${fromRect.width * 0.82}px`;
+            ghost.style.height = `${fromRect.height * 0.82}px`;
+            ghost.style.left = `${fromRect.left - gridRect.left + fromRect.width * 0.09}px`;
+            ghost.style.top = `${fromRect.top - gridRect.top + fromRect.height * 0.09}px`;
             const renderType = pieceObj.isMorphic ? (customState.morphicCurrentForm || 'morphic') : pieceObj.type;
             ghost.innerHTML = getPieceSVG(renderType, pieceObj.color);
             grid.appendChild(ghost);
@@ -2363,683 +2120,575 @@
             const dx = toRect.left - fromRect.left;
             const dy = toRect.top - fromRect.top;
             requestAnimationFrame(() => {
-                requestAnimationFrame(() => {
-                    ghost.style.transform = `translate(${dx}px, ${dy}px) scale(1.08)`;
-                });
+                ghost.style.transform = `translate(${dx}px, ${dy}px)`;
             });
 
             setTimeout(() => {
-                if (origWrap) origWrap.style.opacity = '1';
                 ghost.remove();
                 onComplete();
-            }, 310);
+            }, 240);
         }
 
-        function triggerAtomic3x3BlastVisuals(centerR, centerC, onFinish) {
-            const grid = document.getElementById('chess-board-grid');
-            const centerSq = getSquareName(centerR, centerC);
-            const centerCell = grid ? grid.querySelector(`[data-sq="${centerSq}"]`) : null;
-            if (centerCell) {
-                const ring = document.createElement('div');
-                ring.className = 'atomic-blast-ring';
-                centerCell.appendChild(ring);
+        function handleSquareClick(r, c) {
+            if (!customState || customState.gameOver || isAnimating || pendingLuckyDuel) return;
+
+            if (gameMode === 'online') {
+                if (!onlineMyColor) {
+                    openShareRoomModal();
+                    return;
+                }
+                if (customState.turn !== onlineMyColor) return;
+            } else if (gameMode === 'bot' && customState.turn !== humanColor) {
+                return;
             }
-            for (let dr = -1; dr <= 1; dr++) {
-                for (let dc = -1; dc <= 1; dc++) {
-                    const er = centerR + dr, ec = centerC + dc;
-                    if (er >= 0 && er < 8 && ec >= 0 && ec < 8) {
-                        const sq = getSquareName(er, ec);
-                        const cell = grid ? grid.querySelector(`[data-sq="${sq}"]`) : null;
-                        if (cell) {
-                            const blast = document.createElement('div');
-                            blast.className = 'atomic-cell-explosion';
-                            cell.appendChild(blast);
-                        }
+
+            if (activeVariant === 'quoridor' && quoridorWallMode) {
+                placeQuoridorWall(r, c, quoridorWallMode, customState.turn);
+                return;
+            }
+
+            if (activeVariant === 'mafia' && mafiaActionMode) {
+                executeMafiaTargetedSpell(r, c);
+                return;
+            }
+
+            if (activeVariant === 'crazyhouse' && selectedPocketPiece) {
+                if (!customState.board[r][c] && !(selectedPocketPiece === 'p' && (r === 0 || r === 7))) {
+                    const dropMove = { isDrop: true, dropType: selectedPocketPiece, color: customState.turn, toR: r, toC: c };
+                    const sim = simulateMoveOnBoard(customState.board, dropMove);
+                    if (!isKingInCheckCustom(sim, customState.turn)) {
+                        selectedPocketPiece = null;
+                        executeCustomMove(dropMove);
+                        return;
                     }
                 }
-            }
-            SoundFX.explosion();
-            setTimeout(() => {
-                onFinish();
-            }, 620);
-        }
-
-        function triggerTrojanBombExplosionVisuals(bombSq, armySquares, onFinish) {
-            const grid = document.getElementById('chess-board-grid');
-            const frame = document.getElementById('board-outer-frame');
-
-            if (frame) {
-                frame.classList.remove('board-quake-shake');
-                void frame.offsetWidth;
-                frame.classList.add('board-quake-shake');
+                selectedPocketPiece = null;
+                renderVariantActionBar();
             }
 
-            const bombCell = grid ? grid.querySelector(`[data-sq="${bombSq}"]`) : null;
-            if (bombCell) {
-                const shockwave = document.createElement('div');
-                shockwave.className = 'trojan-bomb-shockwave';
-                bombCell.appendChild(shockwave);
-
-                const bombEmoji = document.createElement('div');
-                bombEmoji.className = 'absolute inset-0 flex items-center justify-center text-3xl z-50 pointer-events-none animate-ping';
-                bombEmoji.textContent = '💥';
-                bombCell.appendChild(bombEmoji);
-                setTimeout(() => {
-                    shockwave.remove();
-                    bombEmoji.remove();
-                }, 950);
-            }
-
-            armySquares.forEach((sq, idx) => {
-                const cell = grid ? grid.querySelector(`[data-sq="${sq}"]`) : null;
-                if (!cell) return;
-                setTimeout(() => {
-                    const fire = document.createElement('div');
-                    fire.className = 'trojan-fireball-burst';
-                    cell.appendChild(fire);
-
-                    const ember = document.createElement('div');
-                    ember.className = 'absolute inset-0 flex items-center justify-center text-xl z-40 pointer-events-none';
-                    ember.textContent = idx % 2 === 0 ? '🔥' : '💥';
-                    cell.appendChild(ember);
-
-                    setTimeout(() => {
-                        fire.remove();
-                        ember.remove();
-                    }, 850);
-                }, Math.min(260, idx * 28));
-            });
-
-            SoundFX.bombDetonation();
-            setTimeout(() => {
-                if (frame) frame.classList.remove('board-quake-shake');
-                onFinish();
-            }, 950);
-        }
-
-        function finalizeCustomMove(moveObj) {
-            const color = customState.turn;
-            const enemy = color === 'w' ? 'b' : 'w';
-            const boardBefore = cloneBoard(customState.board);
-            const evalBefore = evaluateBoardForVariant(boardBefore, customState);
-            const wasInCheckBefore = isKingInCheckCustom(boardBefore, color);
-            const moverBefore = (!moveObj.isDrop && moveObj.fromR !== undefined) ? boardBefore[moveObj.fromR][moveObj.fromC] : null;
-            const targetBefore = (!moveObj.isDrop) ? boardBefore[moveObj.toR][moveObj.toC] : null;
-
-            let fromSq = 'DROP';
-            let toSq = getSquareName(moveObj.toR, moveObj.toC);
-            let actualCaptured = null;
-            let movedPieceRef = null;
-            let variantMoveContext = {
-                variantId: activeVariant,
-                wasInCheckBefore,
-                isDrop: Boolean(moveObj.isDrop),
-                dropType: moveObj.dropType || null,
-                moverTypeBefore: moverBefore ? moverBefore.type : (moveObj.dropType || null),
-                promotedTo: moveObj.promoteTo || null,
-                recklessAscendedTo: null,
-                lovestruckPartnerCaptured: false,
-                lovestruckBonusTurn: false,
-                atomicBlastCount: 0,
-                morphicCaptured: false,
-                quoridorDistToGoal: null,
-                checksCountAfter: customState.checksGiven[color]
-            };
-
-            // Shapeshifter Chess: captura especial de Morphic (pieza vuelve a su sitio original + elección de habilidades + 1 turno de control)
-            if (activeVariant === 'shapeshifter' && !moveObj.isDrop) {
-                const targetAtDest = customState.board[moveObj.toR][moveObj.toC];
-                if (targetAtDest && targetAtDest.isMorphic) {
-                    fromSq = getSquareName(moveObj.fromR, moveObj.fromC);
-                    const capturerPiece = customState.board[moveObj.fromR][moveObj.fromC];
-                    targetAtDest.color = color;
-                    customState.morphicOwner = color;
-                    customState.lastMove = { fromSq, toSq };
-                    SoundFX.magic();
-                    spawnVariantMagicFlash(toSq, 'mono');
-
-                    // Animación visual del regreso de la pieza capturadora a su casilla original
-                    isAnimating = true;
-                    animatePieceSlide(toSq, fromSq, capturerPiece, () => {
-                        isAnimating = false;
-                        morphicControlPending = true;
-                        openMorphicFormPicker(color, moveObj.toR, moveObj.toC, fromSq, toSq);
-                    });
+            if (selectedSquare) {
+                const chosenMove = legalTargetsForSelected.find(m => m.toR === r && m.toC === c);
+                if (chosenMove) {
+                    if (chosenMove.isPromotion && !chosenMove.promoteTo) {
+                        openPromotionModal(chosenMove);
+                        return;
+                    }
+                    executeCustomMove(chosenMove);
                     return;
                 }
             }
 
-            if (moveObj.isDrop) {
-                const idx = customState.pockets[color].indexOf(moveObj.dropType);
+            const clickedPiece = customState.board[r][c];
+            if (clickedPiece && clickedPiece.color === customState.turn) {
+                if (selectedSquare && selectedSquare.r === r && selectedSquare.c === c) {
+                    selectedSquare = null;
+                    legalTargetsForSelected = [];
+                } else {
+                    selectedSquare = { r, c };
+                    legalTargetsForSelected = getLegalMovesForSquare(r, c);
+                }
+            } else {
+                selectedSquare = null;
+                legalTargetsForSelected = [];
+            }
+            renderBoard();
+        }
+
+        function openPromotionModal(move) {
+            pendingPromotionMove = move;
+            const modal = document.getElementById('promotion-modal');
+            const box = document.getElementById('promotion-choices');
+            box.innerHTML = '';
+            ['q', 'r', 'b', 'n'].forEach(t => {
+                const btn = document.createElement('button');
+                btn.className = 'p-2 rounded-2xl bg-white hover:bg-amber-100 border border-amber-900/20 flex items-center justify-center transition';
+                btn.innerHTML = `<div class="w-11 h-11">${getPieceSVG(t, customState.turn)}</div>`;
+                btn.onclick = () => {
+                    modal.classList.add('hidden');
+                    const m = pendingPromotionMove;
+                    pendingPromotionMove = null;
+                    if (m) {
+                        m.promoteTo = t;
+                        executeCustomMove(m);
+                    }
+                };
+                box.appendChild(btn);
+            });
+            modal.classList.remove('hidden');
+        }
+
+        function executeCustomMove(move) {
+            if (move.isDrop) {
+                finalizeCustomMove(move);
+                return;
+            }
+            const attPiece = customState.board[move.fromR][move.fromC];
+            const defPiece = customState.board[move.toR][move.toC];
+
+            if (activeVariant === 'lucky' && defPiece && !defPiece.isMorphic) {
+                pendingLuckyDuel = move;
+                openLuckyDiceModal(attPiece, defPiece);
+                return;
+            }
+
+            const fromSq = getSquareName(move.fromR, move.fromC);
+            const toSq = getSquareName(move.toR, move.toC);
+            isAnimating = true;
+            selectedSquare = null;
+            legalTargetsForSelected = [];
+            renderBoard();
+
+            animatePieceSlide(fromSq, toSq, attPiece, () => {
+                isAnimating = false;
+                finalizeCustomMove(move);
+            });
+        }
+
+        function finalizeCustomMove(move) {
+            const color = customState.turn;
+            const enemy = color === 'w' ? 'b' : 'w';
+            const evalBefore = evaluateBoardForVariant(customState.board, customState);
+            const wasInCheckBefore = isKingInCheckCustom(customState.board, color);
+            const boardBeforeSnap = cloneBoard(customState.board);
+
+            if (move.isDrop) {
+                const toSq = getSquareName(move.toR, move.toC);
+                const idx = customState.pockets[color].indexOf(move.dropType);
                 if (idx !== -1) customState.pockets[color].splice(idx, 1);
-                movedPieceRef = {
-                    id: `drop_${Date.now()}_${Math.random()}`,
-                    type: moveObj.dropType,
+
+                customState.board[move.toR][move.toC] = {
+                    id: `drop_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+                    type: move.dropType,
                     color,
                     hasMoved: true
                 };
-                customState.board[moveObj.toR][moveObj.toC] = movedPieceRef;
+                customState.lastMove = { fromSq: 'DROP', toSq };
                 customState.enPassantTarget = null;
-                if (activeVariant === 'crazyhouse') {
-                    SoundFX.magic();
-                    setTimeout(() => spawnCrazyhouseSummonPortal(toSq), 30);
-                }
-            } else {
-                fromSq = getSquareName(moveObj.fromR, moveObj.fromC);
-                const mover = customState.board[moveObj.fromR][moveObj.fromC];
-                if (!mover) return;
-                movedPieceRef = mover;
-                const directTarget = customState.board[moveObj.toR][moveObj.toC];
+                SoundFX.magic();
 
-                // Enroques
-                if (moveObj.castle === 'k') {
-                    const rook = customState.board[moveObj.fromR][7];
-                    customState.board[moveObj.fromR][5] = rook;
-                    customState.board[moveObj.fromR][7] = null;
-                    if (rook) rook.hasMoved = true;
-                } else if (moveObj.castle === 'q') {
-                    const rook = customState.board[moveObj.fromR][0];
-                    customState.board[moveObj.fromR][3] = rook;
-                    customState.board[moveObj.fromR][0] = null;
-                    if (rook) rook.hasMoved = true;
+                const dropCell = document.querySelector(`[data-sq="${toSq}"]`);
+                if (dropCell) {
+                    const portal = document.createElement('div');
+                    portal.className = 'crazyhouse-summon-portal';
+                    dropCell.appendChild(portal);
+                    setTimeout(() => portal.remove(), 980);
                 }
 
-                // Captura normal o al paso
-                if (moveObj.isEnPassant) {
-                    actualCaptured = customState.board[moveObj.fromR][moveObj.toC];
-                    customState.board[moveObj.fromR][moveObj.toC] = null;
-                } else if (directTarget) {
-                    actualCaptured = directTarget;
-                }
-
-                // Actualizar casilla de captura al paso
-                if (moveObj.isDoublePawn) {
-                    customState.enPassantTarget = {
-                        r: (moveObj.fromR + moveObj.toR) / 2,
-                        c: moveObj.fromC
-                    };
-                } else {
-                    customState.enPassantTarget = null;
-                }
-
-                customState.board[moveObj.fromR][moveObj.fromC] = null;
-                mover.hasMoved = true;
-                if (moveObj.promoteTo) mover.type = moveObj.promoteTo;
-                customState.board[moveObj.toR][moveObj.toC] = mover;
-
-                // Reckless Pawnage: ascender rango al capturar
-                if (activeVariant === 'reckless' && actualCaptured && mover.type !== 'k') {
-                    const ladder = { p: 'n', n: 'b', b: 'r', r: 'q', q: 'q' };
-                    mover.type = ladder[mover.type] || mover.type;
-                    variantMoveContext.recklessAscendedTo = mover.type;
-                }
+                const san = `${move.dropType.toUpperCase()}@${toSq}`;
+                completeCustomTurnAfterBoardUpdate(color, enemy, san, 'DROP', toSq, evalBefore, boardBeforeSnap, {
+                    wasInCheckBefore,
+                    wasCapture: false,
+                    variantCtx: { variantId: 'crazyhouse', isDrop: true, dropType: move.dropType }
+                });
+                return;
             }
 
-            if (actualCaptured) {
-                actualCaptured.hiddenMystery = false;
-                if (movedPieceRef) movedPieceRef.hiddenMystery = false;
+            const piece = customState.board[move.fromR][move.fromC];
+            if (!piece) return;
+            const target = customState.board[move.toR][move.toC];
+            const fromSq = getSquareName(move.fromR, move.fromC);
+            const toSq = getSquareName(move.toR, move.toC);
 
-                if (actualCaptured.type !== 'k' && !actualCaptured.isMorphic) {
-                    customState.capturedBy[color].push(actualCaptured.type);
+            // Captura de Morphic en Shapeshifter Chess
+            if (activeVariant === 'shapeshifter' && target && target.isMorphic) {
+                target.color = color;
+                customState.morphicOwner = color;
+                morphicControlPending = true;
+                customState.lastMove = { fromSq, toSq };
+                selectedSquare = null;
+                legalTargetsForSelected = [];
+                renderBoard();
+                openMorphicFormPicker(color, move.toR, move.toC, fromSq, toSq);
+                return;
+            }
+
+            // Bomba Oculta en Trojan Chess
+            if (activeVariant === 'trojan' && target && customState.trojanBombId[enemy] === target.id) {
+                customState.board[move.toR][move.toC] = null;
+                const frame = document.getElementById('board-outer-frame');
+                if (frame) {
+                    frame.classList.remove('board-quake-shake');
+                    void frame.offsetWidth;
+                    frame.classList.add('board-quake-shake');
+                }
+                SoundFX.bombDetonation();
+
+                const bombCell = document.querySelector(`[data-sq="${toSq}"]`);
+                if (bombCell) {
+                    const wave = document.createElement('div');
+                    wave.className = 'trojan-bomb-shockwave';
+                    bombCell.appendChild(wave);
+                    setTimeout(() => wave.remove(), 980);
+                }
+
+                for (let r = 0; r < 8; r++) {
+                    for (let c = 0; c < 8; c++) {
+                        const p = customState.board[r][c];
+                        if (p && p.color === color) {
+                            const sq = getSquareName(r, c);
+                            const cellEl = document.querySelector(`[data-sq="${sq}"]`);
+                            if (cellEl) {
+                                const fb = document.createElement('div');
+                                fb.className = 'trojan-fireball-burst';
+                                cellEl.appendChild(fb);
+                                setTimeout(() => fb.remove(), 900);
+                            }
+                            customState.board[r][c] = null;
+                        }
+                    }
+                }
+
+                const san = `${fromSq}×${toSq}💣#`;
+                customState.history.push({ color, san });
+                recordTimelineSnapshot(san, fromSq, toSq, customState.board, enemy, enemy === 'w' ? 20000 : -20000, {
+                    prevEval: evalBefore,
+                    wasCapture: true,
+                    isCheck: true,
+                    isCheckmate: true,
+                    moverColorExplicit: color,
+                    variantCtx: { variantId: 'trojan' }
+                });
+                renderBoard();
+                renderHistoryList();
+                setTimeout(() => {
+                    playVictoryWaveAndFinish(enemy, `💣 ¡Bomba de Troya detonada! Todo el ejército de ${color === 'w' ? 'Blancas' : 'Negras'} explotó (Jaque Mate).`);
+                }, 650);
+                return;
+            }
+
+            // Explosión 3x3 en Atomic Chess
+            if (activeVariant === 'atomic' && (move.isCapture || target)) {
+                let blastCount = 0;
+                const blastSquares = [];
+                customState.board[move.fromR][move.fromC] = null;
+                customState.board[move.toR][move.toC] = null;
+                for (let dr = -1; dr <= 1; dr++) {
+                    for (let dc = -1; dc <= 1; dc++) {
+                        const nr = move.toR + dr, nc = move.toC + dc;
+                        if (nr >= 0 && nr < 8 && nc >= 0 && nc < 8) {
+                            blastSquares.push(getSquareName(nr, nc));
+                            const victim = customState.board[nr][nc];
+                            if (victim && (victim.type !== 'p' || (nr === move.toR && nc === move.toC))) {
+                                if (victim.color !== color && victim.type !== 'k') {
+                                    customState.capturedBy[color].push(victim.type);
+                                }
+                                customState.board[nr][nc] = null;
+                                blastCount++;
+                            }
+                        }
+                    }
+                }
+                SoundFX.explosion();
+                const centerCell = document.querySelector(`[data-sq="${toSq}"]`);
+                if (centerCell) {
+                    const ring = document.createElement('div');
+                    ring.className = 'atomic-blast-ring';
+                    centerCell.appendChild(ring);
+                    setTimeout(() => ring.remove(), 950);
+                }
+                blastSquares.forEach(bsq => {
+                    const cEl = document.querySelector(`[data-sq="${bsq}"]`);
+                    if (cEl) {
+                        const exp = document.createElement('div');
+                        exp.className = 'atomic-cell-explosion';
+                        cEl.appendChild(exp);
+                        setTimeout(() => exp.remove(), 820);
+                    }
+                });
+
+                customState.lastMove = { fromSq, toSq };
+                customState.enPassantTarget = null;
+                const san = `${fromSq}×${toSq}☢️`;
+                completeCustomTurnAfterBoardUpdate(color, enemy, san, fromSq, toSq, evalBefore, boardBeforeSnap, {
+                    wasInCheckBefore,
+                    wasCapture: true,
+                    variantCtx: { variantId: 'atomic', atomicBlastCount: blastCount }
+                });
+                return;
+            }
+
+            let wasCapture = false;
+            let capturedPieceObj = target;
+
+            if (move.isEnPassant) {
+                const capR = color === 'w' ? move.toR + 1 : move.toR - 1;
+                capturedPieceObj = customState.board[capR][move.toC];
+                customState.board[capR][move.toC] = null;
+                wasCapture = true;
+            } else if (target) {
+                wasCapture = true;
+            }
+
+            if (wasCapture && capturedPieceObj) {
+                if (capturedPieceObj.type !== 'k' && !capturedPieceObj.isMorphic) {
+                    customState.capturedBy[color].push(capturedPieceObj.type);
                     if (activeVariant === 'crazyhouse') {
-                        customState.pockets[color].push(actualCaptured.type);
+                        customState.pockets[color].push(capturedPieceObj.type);
                     }
                 }
                 if (activeVariant === 'mafia') {
                     customState.coins[color] += 2;
                 }
-
-                // Trojan Chess: capturar la pieza bomba explota todo el ejército atacante
-                if (activeVariant === 'trojan' && customState.trojanBombId[enemy] === actualCaptured.id) {
-                    const armySquares = [];
-                    for (let r = 0; r < 8; r++) {
-                        for (let c = 0; c < 8; c++) {
-                            const p = customState.board[r][c];
-                            if (p && p.color === color) {
-                                armySquares.push(getSquareName(r, c));
-                            }
-                        }
-                    }
-                    isAnimating = true;
-                    renderBoard();
-                    triggerTrojanBombExplosionVisuals(toSq, armySquares, () => {
-                        isAnimating = false;
-                        for (let r = 0; r < 8; r++) {
-                            for (let c = 0; c < 8; c++) {
-                                const p = customState.board[r][c];
-                                if (p && p.color === color) {
-                                    customState.board[r][c] = null;
-                                }
-                            }
-                        }
-                        customState.history.push({ color, san: `${fromSq}×💣#` });
-                        renderBoard();
-                        renderHistoryList();
-                        playVictoryWaveAndFinish(enemy, `💥 ¡Detonación de Troya! Todo el ejército de ${color === 'w' ? 'Blancas' : 'Negras'} explotó (Jaque Mate).`);
-                    });
-                    return;
-                }
-
-                // Lovestruck Chess: capturar una pieza enlazada captura también a su pareja
-                if (activeVariant === 'lovestruck') {
-                    const pair = (customState.lovePairs[enemy] || []).find(pr => pr.includes(actualCaptured.id));
-                    if (pair) {
-                        const partnerId = pair[0] === actualCaptured.id ? pair[1] : pair[0];
-                        const partnerFound = findPieceById(customState.board, partnerId);
-                        if (partnerFound) {
-                            const pType = partnerFound.piece.type;
-                            if (pType !== 'k' && !partnerFound.piece.isMorphic) {
-                                customState.capturedBy[color].push(pType);
-                            }
-                            const partnerSq = getSquareName(partnerFound.r, partnerFound.c);
-                            customState.board[partnerFound.r][partnerFound.c] = null;
-                            variantMoveContext.lovestruckPartnerCaptured = true;
-                            spawnVariantMagicFlash(partnerSq, 'pink');
-                            setTimeout(() => showHeartbreakAtSquare(partnerSq), 40);
-                        }
-                    }
-                }
-
-                // Atomic Chess: explosión 3×3 radiactiva alrededor de la casilla capturada
-                if (activeVariant === 'atomic') {
-                    let blastCount = 0;
-                    for (let dr = -1; dr <= 1; dr++) {
-                        for (let dc = -1; dc <= 1; dc++) {
-                            const er = moveObj.toR + dr, ec = moveObj.toC + dc;
-                            if (er >= 0 && er < 8 && ec >= 0 && ec < 8 && customState.board[er][ec]) {
-                                const victim = customState.board[er][ec];
-                                if (victim.type !== 'k' && !victim.isMorphic) {
-                                    customState.capturedBy[color].push(victim.type);
-                                }
-                                customState.board[er][ec] = null;
-                                blastCount++;
-                            }
-                        }
-                    }
-                    variantMoveContext.atomicBlastCount = blastCount;
-                    const sanAtomic = `${fromSq}×${toSq}☢️`;
-                    const sacAtomic = detectSacrificeOnMove(boardBefore, customState.board, fromSq, toSq, color);
-                    isAnimating = true;
-                    renderBoard();
-                    triggerAtomic3x3BlastVisuals(moveObj.toR, moveObj.toC, () => {
-                        isAnimating = false;
-                        completeCustomTurnAfterBoardUpdate(color, enemy, movedPieceRef, actualCaptured, fromSq, toSq, sanAtomic, evalBefore, sacAtomic, variantMoveContext);
-                    });
-                    return;
+                if (capturedPieceObj.hiddenMystery) {
+                    capturedPieceObj.hiddenMystery = false;
                 }
             }
 
-            const piecePrefix = moveObj.isDrop
-                ? `${moveObj.dropType.toUpperCase()}@`
-                : (movedPieceRef && movedPieceRef.type !== 'p' && !movedPieceRef.isMorphic ? movedPieceRef.type.toUpperCase() : '');
-            const san = `${piecePrefix}${moveObj.isDrop ? '' : fromSq}${actualCaptured ? '×' : '-'}${toSq}${moveObj.promoteTo ? '=' + moveObj.promoteTo.toUpperCase() : ''}`;
-            const sacInfo = detectSacrificeOnMove(boardBefore, customState.board, fromSq, toSq, color);
+            if (move.isCastle === 'K') {
+                const rook = customState.board[move.fromR][7];
+                customState.board[move.fromR][5] = rook;
+                customState.board[move.fromR][7] = null;
+                if (rook) rook.hasMoved = true;
+            } else if (move.isCastle === 'Q') {
+                const rook = customState.board[move.fromR][0];
+                customState.board[move.fromR][3] = rook;
+                customState.board[move.fromR][0] = null;
+                if (rook) rook.hasMoved = true;
+            }
 
-            const activePieceType = movedPieceRef
-                ? (movedPieceRef.isMorphic ? (customState.morphicCurrentForm || 'morphic') : movedPieceRef.type)
-                : 'p';
-            if (actualCaptured) SoundFX.pieceCapture(activePieceType);
-            else SoundFX.pieceMove(activePieceType);
-            triggerVariantAmbientEffect(toSq, Boolean(actualCaptured));
+            customState.board[move.toR][move.toC] = piece;
+            customState.board[move.fromR][move.fromC] = null;
+            piece.hasMoved = true;
+            if (piece.hiddenMystery && wasCapture) piece.hiddenMystery = false;
+            if (piece.ghostStep) piece.ghostStep = false;
 
-            completeCustomTurnAfterBoardUpdate(color, enemy, movedPieceRef, actualCaptured, fromSq, toSq, san, evalBefore, sacInfo, variantMoveContext);
+            customState.enPassantTarget = move.isDoublePawn
+                ? { r: (move.fromR + move.toR) / 2, c: move.fromC }
+                : null;
+
+            let recklessAscendedTo = null;
+            if (activeVariant === 'reckless' && wasCapture && piece.type === 'p') {
+                const ladder = { p: 'n', n: 'b', b: 'r', r: 'q', q: 'q' };
+                piece.type = ladder[piece.type] || 'q';
+                recklessAscendedTo = piece.type;
+                spawnVariantMagicFlash(toSq, 'crimson');
+            } else if (move.isPromotion) {
+                piece.type = move.promoteTo || 'q';
+                spawnVariantMagicFlash(toSq, 'gold');
+            }
+
+            // Lovestruck Chess: si cae una pieza enlazada, su pareja también cae
+            let lovestruckPartnerCaptured = false;
+            if (activeVariant === 'lovestruck' && wasCapture && capturedPieceObj) {
+                for (const pair of (customState.lovePairs[enemy] || [])) {
+                    if (pair.includes(capturedPieceObj.id)) {
+                        const partnerId = pair[0] === capturedPieceObj.id ? pair[1] : pair[0];
+                        const partnerLoc = findPieceById(customState.board, partnerId);
+                        if (partnerLoc) {
+                            if (partnerLoc.piece.type !== 'k') {
+                                customState.capturedBy[color].push(partnerLoc.piece.type);
+                            }
+                            customState.board[partnerLoc.r][partnerLoc.c] = null;
+                            spawnVariantMagicFlash(getSquareName(partnerLoc.r, partnerLoc.c), 'pink');
+                            lovestruckPartnerCaptured = true;
+                        }
+                    }
+                }
+            }
+
+            if (wasCapture) {
+                SoundFX.pieceCapture(piece.type);
+            } else {
+                SoundFX.pieceMove(piece.type);
+            }
+
+            customState.lastMove = { fromSq, toSq };
+            const pPrefix = piece.type === 'p' ? '' : piece.type.toUpperCase();
+            const san = move.isCastle === 'K' ? 'O-O' : move.isCastle === 'Q' ? 'O-O-O' : `${pPrefix}${fromSq}${wasCapture ? '×' : '-'}${toSq}`;
+
+            completeCustomTurnAfterBoardUpdate(color, enemy, san, fromSq, toSq, evalBefore, boardBeforeSnap, {
+                wasInCheckBefore,
+                wasCapture,
+                movedPiece: piece,
+                toR: move.toR,
+                toC: move.toC,
+                recklessAscendedTo,
+                lovestruckPartnerCaptured
+            });
         }
 
-        function completeCustomTurnAfterBoardUpdate(color, enemy, movedPieceRef, actualCaptured, fromSq, toSq, san, evalBefore, sacInfo, variantMoveContext = {}) {
-            customState.lastMove = { fromSq, toSq };
-            customState.fullTurnCounter++;
+        function completeCustomTurnAfterBoardUpdate(color, enemy, san, fromSq, toSq, evalBefore, boardBeforeSnap, ctx) {
+            let nextTurn = enemy;
+            let lovestruckBonusTurn = false;
+            let morphicKeptByCheck = false;
 
+            // Shapeshifter: Morphic vuelve a neutral después de moverse salvo que dé Jaque
+            if (activeVariant === 'shapeshifter' && ctx.movedPiece && ctx.movedPiece.isMorphic) {
+                morphicControlPending = false;
+                const givesCheck = isKingInCheckCustom(customState.board, enemy);
+                if (givesCheck) {
+                    morphicKeptByCheck = true;
+                } else {
+                    ctx.movedPiece.color = 'n';
+                    customState.morphicOwner = 'n';
+                    customState.morphicCurrentForm = 'morphic';
+                }
+            }
+
+            // Lovestruck: turno extra obligatorio con pareja enlazada
+            if (activeVariant === 'lovestruck' && ctx.movedPiece) {
+                if (customState.lovePendingPartnerId === ctx.movedPiece.id) {
+                    customState.lovePendingPartnerId = null;
+                } else {
+                    for (const pair of (customState.lovePairs[color] || [])) {
+                        if (pair.includes(ctx.movedPiece.id)) {
+                            const partnerId = pair[0] === ctx.movedPiece.id ? pair[1] : pair[0];
+                            const partnerLoc = findPieceById(customState.board, partnerId);
+                            if (partnerLoc) {
+                                customState.lovePendingPartnerId = partnerId;
+                                customState.turn = color;
+                                const partnerMoves = getLegalMovesForSquare(partnerLoc.r, partnerLoc.c);
+                                if (partnerMoves.length > 0) {
+                                    nextTurn = color;
+                                    lovestruckBonusTurn = true;
+                                } else {
+                                    customState.lovePendingPartnerId = null;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Reducir contadores temporales de Mafia Chess
             if (activeVariant === 'mafia') {
                 customState.coins[color] += 1;
                 for (let r = 0; r < 8; r++) {
                     for (let c = 0; c < 8; c++) {
-                        const p = customState.board[r][c];
-                        if (!p) continue;
-                        if (p.color === color && p.shieldTurns > 0) p.shieldTurns--;
-                        if (p.color === color && p.sabotageTurns > 0) p.sabotageTurns--;
-                    }
-                }
-            }
-
-            // Delusional Chess: rotar piezas vetadas cada 3 turnos
-            if (activeVariant === 'delusional' && customState.fullTurnCounter % 3 === 0) {
-                rollDelusionalBans();
-                spawnVariantMagicFlash(toSq, 'purple');
-            }
-
-            // Atomic Chess: verificar si algún Rey fue vaporizado
-            if (activeVariant === 'atomic') {
-                let wKing = false, bKing = false;
-                for (let r = 0; r < 8; r++) {
-                    for (let c = 0; c < 8; c++) {
-                        if (customState.board[r][c] && customState.board[r][c].type === 'k') {
-                            if (customState.board[r][c].color === 'w') wKing = true;
-                            else bKing = true;
+                        const cellP = customState.board[r][c];
+                        if (cellP && cellP.color === color) {
+                            if (cellP.shieldTurns > 0) cellP.shieldTurns--;
+                            if (cellP.sabotageTurns > 0) cellP.sabotageTurns--;
                         }
                     }
                 }
-                if (!wKing || !bKing) {
-                    const winCol = wKing ? 'w' : 'b';
-                    const evalAfter = winCol === 'w' ? 20000 : -20000;
-                    recordTimelineSnapshot(`${san}#`, fromSq, toSq, customState.board, enemy, evalAfter, {
-                        prevEval: evalBefore,
-                        wasCapture: true,
-                        isCheck: true,
-                        isCheckmate: true,
-                        sacInfo,
-                        moverColorExplicit: color,
-                        variantCtx: variantMoveContext
-                    });
-                    customState.history.push({ color, san: `${san}#` });
-                    renderBoard();
-                    renderHistoryList();
-                    updateStatusUI();
-                    playVictoryWaveAndFinish(winCol, `☢️ ¡Explosión Atómica! El Rey de ${winCol === 'w' ? 'Negras' : 'Blancas'} fue vaporizado.`);
-                    return;
+            }
+
+            if (nextTurn === 'w') {
+                customState.fullTurnCounter++;
+                if (activeVariant === 'delusional' && customState.fullTurnCounter % 3 === 0) {
+                    rollDelusionalBans();
+                    SoundFX.magic();
                 }
             }
 
-            // Fog Chess: victoria al capturar al Rey enemigo
-            if (activeVariant === 'fog') {
-                let enemyKingFound = false;
-                for (let r = 0; r < 8; r++) {
-                    for (let c = 0; c < 8; c++) {
-                        const p = customState.board[r][c];
-                        if (p && p.type === 'k' && p.color === enemy) enemyKingFound = true;
-                    }
-                }
-                if (!enemyKingFound) {
-                    variantMoveContext.fogKingCaptured = true;
-                    const evalAfter = color === 'w' ? 20000 : -20000;
-                    recordTimelineSnapshot(`${san}#`, fromSq, toSq, customState.board, enemy, evalAfter, {
-                        prevEval: evalBefore,
-                        wasCapture: true,
-                        isCheck: false,
-                        isCheckmate: true,
-                        sacInfo,
-                        moverColorExplicit: color,
-                        variantCtx: variantMoveContext
-                    });
-                    customState.history.push({ color, san: `${san}#` });
-                    renderBoard();
-                    renderHistoryList();
-                    updateStatusUI();
-                    playVictoryWaveAndFinish(color, `🌫️ ¡Capturaste al Rey oculto en la niebla! Victoria de las ${color === 'w' ? 'Blancas' : 'Negras'}.`);
-                    return;
-                }
-            }
+            const enemyKingAlive = customState.board.some(row => row.some(x => x && x.type === 'k' && x.color === enemy));
+            const myKingAlive = customState.board.some(row => row.some(x => x && x.type === 'k' && x.color === color));
+            const isCheck = enemyKingAlive && isKingInCheckCustom(customState.board, enemy);
 
-            // Quoridor Chess: victoria al alcanzar la fila opuesta
-            if (activeVariant === 'quoridor' && movedPieceRef && movedPieceRef.type === 'p') {
-                const { r: destR } = parseSquareName(toSq);
-                const goalRow = color === 'w' ? 0 : 7;
-                variantMoveContext.quoridorDistToGoal = Math.abs(goalRow - destR);
-                if (destR === goalRow) {
-                    variantMoveContext.quoridorGoalReached = true;
-                    const evalAfter = color === 'w' ? 20000 : -20000;
-                    recordTimelineSnapshot(`${san}#`, fromSq, toSq, customState.board, enemy, evalAfter, {
-                        prevEval: evalBefore,
-                        wasCapture: false,
-                        isCheck: false,
-                        isCheckmate: true,
-                        sacInfo: false,
-                        moverColorExplicit: color,
-                        variantCtx: variantMoveContext
-                    });
-                    customState.history.push({ color, san: `${san}#` });
-                    renderBoard();
-                    renderHistoryList();
-                    updateStatusUI();
-                    playVictoryWaveAndFinish(color, `🏁 ¡El Peón de ${color === 'w' ? 'Blancas' : 'Negras'} cruzó el laberinto de Quoridor!`);
-                    return;
-                }
-            }
-
-            const enemyInCheck = isKingInCheckCustom(customState.board, enemy);
-            const enemyMoves = getAllCustomLegalMoves(enemy);
-            const isCheckmate = enemyInCheck && enemyMoves.length === 0;
-            const isStalemate = !enemyInCheck && enemyMoves.length === 0 && activeVariant !== 'quoridor' && activeVariant !== 'fog';
-
-            // Shapeshifter Chess: Morphic vuelve a neutral tras 1 turno salvo que esté dando Jaque o Jaque Mate
-            if (activeVariant === 'shapeshifter') {
-                let morphicPos = null;
-                for (let r = 0; r < 8; r++) {
-                    for (let c = 0; c < 8; c++) {
-                        if (customState.board[r][c] && customState.board[r][c].isMorphic) {
-                            morphicPos = { r, c, piece: customState.board[r][c] };
-                        }
-                    }
-                }
-                if (morphicPos && morphicPos.piece.color === color) {
-                    if (morphicControlPending) {
-                        variantMoveContext.morphicTurnUsed = true;
-                        variantMoveContext.morphicFormUsed = customState.morphicCurrentForm;
-                    }
-                    morphicControlPending = false;
-                    if (enemyInCheck || isCheckmate) {
-                        variantMoveContext.morphicKeptByCheck = true;
-                    } else {
-                        morphicPos.piece.color = 'n';
-                        customState.morphicOwner = 'n';
-                        customState.morphicCurrentForm = 'morphic';
-                    }
-                }
-            }
-
-            // Three Jaques: sumar jaques y verificar si llegó a 3
-            if (activeVariant === 'threejaques' && enemyInCheck) {
+            if (isCheck && activeVariant === 'threejaques') {
                 customState.checksGiven[color]++;
-                variantMoveContext.checksCountAfter = customState.checksGiven[color];
-                if (customState.checksGiven[color] >= 3) {
-                    const evalAfter = color === 'w' ? 20000 : -20000;
-                    recordTimelineSnapshot(`${san}+ (3/3)#`, fromSq, toSq, customState.board, enemy, evalAfter, {
-                        prevEval: evalBefore,
-                        wasCapture: Boolean(actualCaptured),
-                        isCheck: true,
-                        isCheckmate: true,
-                        sacInfo,
-                        moverColorExplicit: color,
-                        variantCtx: variantMoveContext
-                    });
-                    customState.history.push({ color, san: `${san}+ (3/3)#` });
-                    renderBoard();
-                    renderHistoryList();
-                    updateStatusUI();
-                    playVictoryWaveAndFinish(color, `⚡ ¡Tres Jaques completados! Victoria de las ${color === 'w' ? 'Blancas' : 'Negras'}.`);
-                    return;
-                }
             }
 
-            // Lovestruck Chess: turno extra obligatorio con la pieza enlazada
-            let nextTurn = enemy;
-            if (activeVariant === 'lovestruck' && movedPieceRef && !isCheckmate && !isStalemate) {
-                if (customState.lovePendingPartnerId === movedPieceRef.id) {
-                    customState.lovePendingPartnerId = null;
-                } else {
-                    const myPair = (customState.lovePairs[color] || []).find(pr => pr.includes(movedPieceRef.id));
-                    if (myPair) {
-                        const partnerId = myPair[0] === movedPieceRef.id ? myPair[1] : myPair[0];
-                        const partnerFound = findPieceById(customState.board, partnerId);
-                        if (partnerFound) {
-                            const prevTurn = customState.turn;
-                            customState.turn = color;
-                            const partnerMoves = getLegalMovesForSquare(partnerFound.r, partnerFound.c);
-                            customState.turn = prevTurn;
-                            if (partnerMoves.length > 0) {
-                                customState.lovePendingPartnerId = partnerId;
-                                nextTurn = color;
-                                variantMoveContext.lovestruckBonusTurn = true;
-                            }
-                        }
-                    }
-                }
-            }
+            customState.turn = nextTurn;
+            const nextLegalMoves = getAllCustomLegalMoves(nextTurn);
+            const isCheckmate = !enemyKingAlive || (isCheck && nextLegalMoves.length === 0) || (activeVariant === 'threejaques' && customState.checksGiven[color] >= 3);
 
-            const finalSan = `${san}${isCheckmate ? '#' : (enemyInCheck ? '+' : '')}`;
-            const evalAfter = isCheckmate ? (color === 'w' ? 20000 : -20000) : evaluateBoardForVariant(customState.board, customState);
+            const evalAfter = isCheckmate
+                ? (color === 'w' ? 20000 : -20000)
+                : evaluateBoardForVariant(customState.board, customState);
+
+            const sacInfo = detectSacrificeOnMove(boardBeforeSnap, customState.board, fromSq, toSq, color);
+            const finalSan = isCheckmate ? `${san}#` : isCheck ? `${san}+` : san;
+
             recordTimelineSnapshot(finalSan, fromSq, toSq, customState.board, nextTurn, evalAfter, {
                 prevEval: evalBefore,
-                wasCapture: Boolean(actualCaptured),
-                isCheck: enemyInCheck,
+                wasCapture: ctx.wasCapture,
+                isCheck,
                 isCheckmate,
                 sacInfo,
                 moverColorExplicit: color,
-                variantCtx: variantMoveContext
+                variantCtx: {
+                    variantId: activeVariant,
+                    wasInCheckBefore: ctx.wasInCheckBefore,
+                    recklessAscendedTo: ctx.recklessAscendedTo,
+                    lovestruckPartnerCaptured: ctx.lovestruckPartnerCaptured,
+                    lovestruckBonusTurn,
+                    checksCountAfter: customState.checksGiven[color],
+                    morphicTurnUsed: Boolean(ctx.movedPiece && ctx.movedPiece.isMorphic),
+                    morphicFormUsed: customState.morphicCurrentForm,
+                    morphicKeptByCheck
+                }
             });
 
-            customState.turn = nextTurn;
             customState.history.push({ color, san: finalSan });
-
-            if (enemyInCheck && !isCheckmate) SoundFX.check();
+            selectedSquare = null;
+            legalTargetsForSelected = [];
 
             renderBoard();
             renderHistoryList();
             renderVariantActionBar();
             updateStatusUI();
 
-            if (isCheckmate) {
-                playVictoryWaveAndFinish(color, `Jaque Mate de las ${color === 'w' ? 'Blancas' : 'Negras'}.`);
-                return;
-            }
-            if (isStalemate) {
-                playStalemateCinemaAndFinish(enemy);
-                return;
-            }
-
-            // Fog of War en modo 2 Jugadores Local: pantalla de privacidad antes de cambiar la niebla
-            if (activeVariant === 'fog' && gameMode === 'local' && nextTurn !== color) {
-                openLocalPassModal(
-                    '🌫️',
-                    `Turno de las ${nextTurn === 'w' ? 'Blancas' : 'Negras'} — Niebla de Guerra`,
-                    `Pasa el dispositivo al jugador de ${nextTurn === 'w' ? 'Blancas' : 'Negras'} para revelar su campo de visión.`,
-                    () => {
-                        renderBoard();
-                        updateStatusUI();
-                    }
-                );
-                return;
-            }
-
-            if (gameMode === 'bot' && customState.turn !== humanColor && !customState.gameOver) {
-                setTimeout(triggerBotTurn, 420);
-            }
-            if (gameMode === 'online' && !isApplyingRemoteSync) {
-                pushStateToOnlineRoom();
-            }
-        }
-
-        function showHeartbreakAtSquare(sqName) {
-            const grid = document.getElementById('chess-board-grid');
-            const cell = grid ? grid.querySelector(`[data-sq="${sqName}"]`) : null;
-            if (!cell) return;
-            const heart = document.createElement('div');
-            heart.className = 'absolute inset-0 flex items-center justify-center text-2xl z-40 pointer-events-none animate-bounce';
-            heart.textContent = '💔';
-            cell.appendChild(heart);
-            setTimeout(() => heart.remove(), 950);
-        }
-
-        function spawnVariantMagicFlash(sqName, tone = 'gold') {
-            const grid = document.getElementById('chess-board-grid');
-            const cell = grid ? grid.querySelector(`[data-sq="${sqName}"]`) : null;
-            if (!cell) return;
-            const flash = document.createElement('div');
-            flash.className = `magic-flash-${tone}`;
-            cell.appendChild(flash);
-            setTimeout(() => flash.remove(), 880);
-        }
-
-        function spawnCrazyhouseSummonPortal(sqName) {
-            const grid = document.getElementById('chess-board-grid');
-            const cell = grid ? grid.querySelector(`[data-sq="${sqName}"]`) : null;
-            if (!cell) return;
-            const portal = document.createElement('div');
-            portal.className = 'crazyhouse-summon-portal';
-            cell.appendChild(portal);
-            setTimeout(() => portal.remove(), 960);
-        }
-
-        function triggerVariantAmbientEffect(sqName, wasCapture) {
-            const toneMap = {
-                classic: wasCapture ? 'gold' : null,
-                reckless: wasCapture ? 'crimson' : null,
-                atomic: wasCapture ? 'radioactive' : null,
-                quoridor: 'gold',
-                crazyhouse: 'emerald',
-                fog: null,
-                delusional: 'purple',
-                mysterious: wasCapture ? 'teal' : null,
-                lucky: wasCapture ? 'gold' : null,
-                lovestruck: 'pink',
-                shapeshifter: 'mono',
-                mafia: wasCapture ? 'mafia' : null,
-                trojan: wasCapture ? 'crimson' : null,
-                threejaques: wasCapture ? 'crimson' : null
-            };
-            const tone = toneMap[activeVariant];
-            if (tone) spawnVariantMagicFlash(sqName, tone);
-        }
-
-        function didLocalViewerLose(winnerColor) {
-            if (!winnerColor || winnerColor === 'draw') return false;
-            let myCol = null;
-            if (gameMode === 'bot') myCol = humanColor;
-            else if (gameMode === 'online' && onlineMyColor) myCol = onlineMyColor;
-            else if (gameMode === 'local') {
-                // En modo 2 jugadores local, si el Rey del jugador actual fue capturado o está en jaque mate, ese bando perdió
-                myCol = winnerColor === 'w' ? 'b' : 'w';
-            }
-            if (!myCol) return false;
-
-            // 1. Verificar explícitamente si el Rey de mi bando fue capturado o eliminado del tablero
-            let myKingAlive = false;
-            if (customState && customState.board) {
-                for (let r = 0; r < 8; r++) {
-                    for (let c = 0; c < 8; c++) {
-                        const p = customState.board[r][c];
-                        if (p && p.type === 'k' && p.color === myCol) {
-                            myKingAlive = true;
-                            break;
-                        }
-                    }
-                    if (myKingAlive) break;
+            // Condiciones de victoria por variante
+            if (activeVariant === 'quoridor') {
+                const goalRow = color === 'w' ? 0 : 7;
+                if (ctx.toR === goalRow) {
+                    playVictoryWaveAndFinish(color, `🧱 ¡El peón de las ${color === 'w' ? 'Blancas' : 'Negras'} cruzó la meta de Quoridor!`);
+                    return;
                 }
             }
-            if (!myKingAlive) return true;
 
-            // 2. Verificar si mi Rey está en Jaque Mate
-            const prevTurn = customState.turn;
-            customState.turn = myCol;
-            const myKingCheckmated = isKingInCheckCustom(customState.board, myCol) && getAllCustomLegalMoves(myCol).length === 0;
-            customState.turn = prevTurn;
-            if (myKingCheckmated) return true;
+            if (!enemyKingAlive) {
+                playVictoryWaveAndFinish(color, `👑 ¡El Rey de las ${enemy === 'w' ? 'Blancas' : 'Negras'} fue eliminado!`);
+                return;
+            }
+            if (!myKingAlive) {
+                playVictoryWaveAndFinish(enemy, `💥 El Rey de las ${color === 'w' ? 'Blancas' : 'Negras'} cayó en la detonación.`);
+                return;
+            }
+            if (activeVariant === 'threejaques' && customState.checksGiven[color] >= 3) {
+                playVictoryWaveAndFinish(color, `⚡ ¡3 Jaques completados por las ${color === 'w' ? 'Blancas' : 'Negras'}!`);
+                return;
+            }
 
-            // 3. Verificar si el ganador declarado es el oponente
-            return winnerColor !== myCol;
+            if (isCheck) SoundFX.check();
+
+            if (nextLegalMoves.length === 0) {
+                if (isKingInCheckCustom(customState.board, nextTurn)) {
+                    playVictoryWaveAndFinish(color, `Jaque Mate de las ${color === 'w' ? 'Blancas' : 'Negras'}.`);
+                } else {
+                    playStalemateCinemaAndFinish(nextTurn);
+                }
+                return;
+            }
+
+            if (gameMode === 'online' && !isApplyingRemoteSync) {
+                pushStateToOnlineRoom();
+            } else if (gameMode === 'bot' && customState.turn !== humanColor && !customState.gameOver) {
+                setTimeout(triggerBotTurn, 420);
+            }
         }
 
         function closeAllBlockingModalsForEndgame() {
-            [
-                'promotion-modal',
-                'trojan-bomb-modal',
-                'local-pass-modal',
-                'lovestruck-picker-modal',
-                'lucky-dice-modal',
-                'morphic-form-modal',
-                'share-room-modal'
-            ].forEach(id => {
+            ['promotion-modal', 'trojan-bomb-modal', 'local-pass-modal', 'lovestruck-picker-modal', 'lucky-dice-modal', 'morphic-form-modal', 'share-room-modal'].forEach(id => {
                 const el = document.getElementById(id);
                 if (el) el.classList.add('hidden');
             });
         }
 
         function evaluateViewerOutcome(winnerColor) {
-            if (!winnerColor || winnerColor === 'draw') {
+            if (winnerColor === 'draw') {
                 return { status: 'draw', isWinner: false, isLoser: false };
             }
-            const isLoser = didLocalViewerLose(winnerColor);
+            const viewerCol = gameMode === 'online'
+                ? onlineMyColor
+                : (gameMode === 'bot' ? humanColor : null);
+
+            if (!viewerCol) {
+                return { status: 'neutral', isWinner: true, isLoser: false };
+            }
+
+            const myKingExists = customState && customState.board
+                ? customState.board.some(row => row.some(p => p && p.type === 'k' && p.color === viewerCol))
+                : true;
+            const myKingInCheckmate = customState && customState.board && myKingExists
+                ? (isKingInCheckCustom(customState.board, viewerCol) && getAllCustomLegalMoves(viewerCol).length === 0)
+                : false;
+
+            const isLoser = !myKingExists || myKingInCheckmate || (winnerColor && winnerColor !== viewerCol);
             return {
-                status: isLoser ? 'loss' : 'win',
+                status: isLoser ? 'loser' : 'winner',
                 isWinner: !isLoser,
                 isLoser
             };
@@ -3053,44 +2702,43 @@
             customState.winner = winnerColor;
             customState.endReason = reasonText;
 
-            closeAllBlockingModalsForEndgame();
-
             const outcome = evaluateViewerOutcome(winnerColor);
-            const viewerLost = outcome.isLoser;
-            if (viewerLost) SoundFX.defeat();
-            else SoundFX.victory();
-
-            const grid = document.getElementById('chess-board-grid');
+            const loserCol = winnerColor === 'w' ? 'b' : 'w';
             const frame = document.getElementById('board-outer-frame');
-            const loserColor = winnerColor === 'w' ? 'b' : 'w';
 
             if (frame) {
                 frame.classList.remove('board-win-white', 'board-win-black', 'board-lose-frame', 'board-quake-shake');
-                if (viewerLost) {
+                if (outcome.isLoser) {
                     frame.classList.add('board-lose-frame', 'board-quake-shake');
                 } else {
                     frame.classList.add(winnerColor === 'w' ? 'board-win-white' : 'board-win-black');
                 }
             }
 
-            // Fragmentar Rey derrotado y desvanecer ejército perdedor
+            if (outcome.isLoser) {
+                SoundFX.defeat();
+            } else {
+                SoundFX.victory();
+            }
+
+            // Fragmentar al Rey derrotado y desvanecer su ejército
             for (let r = 0; r < 8; r++) {
                 for (let c = 0; c < 8; c++) {
                     const p = customState.board[r][c];
-                    if (p && p.color === loserColor && grid) {
-                        const cell = grid.querySelector(`[data-sq="${getSquareName(r, c)}"]`);
-                        if (cell) {
-                            const wrap = cell.querySelector('.piece-visual-wrap');
+                    if (p && p.color === loserCol) {
+                        const sq = getSquareName(r, c);
+                        const cellEl = document.querySelector(`[data-sq="${sq}"]`);
+                        if (cellEl) {
+                            const wrap = cellEl.querySelector('.piece-visual-wrap');
                             if (wrap) wrap.classList.add('army-vanish-fade');
                             if (p.type === 'k') {
-                                const offsets = [[-26, -24, '-35deg'], [28, -20, '40deg'], [-22, 26, '-50deg'], [24, 24, '30deg']];
-                                offsets.forEach(([sx, sy, sr]) => {
+                                [[-26, -28, -40], [28, -24, 45], [-24, 26, -65], [26, 28, 55]].forEach(([sx, sy, sr]) => {
                                     const shard = document.createElement('div');
-                                    shard.className = `${viewerLost ? 'bg-red-500/90' : 'bg-amber-300/80'} king-shatter-shard rounded-sm`;
+                                    shard.className = 'king-shatter-shard rounded-sm bg-red-600/90 border border-amber-300';
                                     shard.style.setProperty('--sx', `${sx}px`);
                                     shard.style.setProperty('--sy', `${sy}px`);
-                                    shard.style.setProperty('--sr', sr);
-                                    cell.appendChild(shard);
+                                    shard.style.setProperty('--sr', `${sr}deg`);
+                                    cellEl.appendChild(shard);
                                 });
                             }
                         }
@@ -3098,26 +2746,26 @@
                 }
             }
 
-            // Onda progresiva en las 64 casillas (carmesí oscura si perdiste, dorada/bronce si ganaste)
-            if (grid) {
-                for (let r = 0; r < 8; r++) {
-                    for (let c = 0; c < 8; c++) {
-                        const cell = grid.querySelector(`[data-sq="${getSquareName(r, c)}"]`);
-                        if (!cell) continue;
+            // Onda progresiva en las 64 casillas
+            for (let r = 0; r < 8; r++) {
+                for (let c = 0; c < 8; c++) {
+                    const sq = getSquareName(r, c);
+                    const cellEl = document.querySelector(`[data-sq="${sq}"]`);
+                    if (cellEl) {
                         const isLight = (r + c) % 2 === 0;
-                        const cls = viewerLost
+                        const waveClass = outcome.isLoser
                             ? (isLight ? 'wave-tile-defeat-light' : 'wave-tile-defeat-dark')
                             : (winnerColor === 'w'
                                 ? (isLight ? 'wave-tile-gold-light' : 'wave-tile-gold-dark')
                                 : (isLight ? 'wave-tile-bronze-light' : 'wave-tile-bronze-dark'));
-                        setTimeout(() => cell.classList.add(cls), (r + c) * 45);
+                        setTimeout(() => cellEl.classList.add(waveClass), (r + c) * 32);
                     }
                 }
             }
 
             updateStatusUI();
             if (gameMode === 'online' && !isApplyingRemoteSync) {
-                pushStateToOnlineRoom();
+                pushStateToOnlineRoom(true);
             }
             if (endGameModalTimeout) clearTimeout(endGameModalTimeout);
             endGameModalTimeout = setTimeout(() => {
@@ -3142,7 +2790,7 @@
             renderBoard();
             updateStatusUI();
             if (gameMode === 'online' && !isApplyingRemoteSync) {
-                pushStateToOnlineRoom();
+                pushStateToOnlineRoom(true);
             }
             setTimeout(() => openGameOverModal('draw', customState.endReason), 850);
         }
@@ -4784,6 +4432,9 @@
                         seats: { w: null, b: null },
                         heartbeats: { w: null, b: null },
                         forfeitBy: null,
+                        gameOver: false,
+                        winner: null,
+                        endReason: '',
                         serializedState: JSON.stringify(customState),
                         updatedAt: Date.now()
                     };
@@ -4818,7 +4469,7 @@
 
                     updateShareRoomModalUI(data);
 
-                    if (data.variantId && data.variantId !== activeVariant) {
+                    if (data.variantId && data.variantId !== activeVariant && !data.gameOver) {
                         selectVariant(data.variantId);
                     }
 
@@ -4829,19 +4480,48 @@
                         return;
                     }
 
-                    if (data.serializedState && data.serializedState !== lastAppliedRemoteStateStr) {
+                    const topLevelGameOver = Boolean(data.gameOver);
+                    const hasNewSerialized = Boolean(data.serializedState && data.serializedState !== lastAppliedRemoteStateStr);
+
+                    if (hasNewSerialized || (topLevelGameOver && customState && !customState.gameOver)) {
                         try {
-                            lastAppliedRemoteStateStr = data.serializedState;
-                            const remoteState = JSON.parse(data.serializedState);
+                            if (data.serializedState) {
+                                lastAppliedRemoteStateStr = data.serializedState;
+                            }
+                            const remoteState = data.serializedState ? JSON.parse(data.serializedState) : customState;
+                            const isRemoteGameOver = Boolean(remoteState.gameOver || topLevelGameOver);
+                            if (isRemoteGameOver) {
+                                remoteState.gameOver = true;
+                                if (data.winner) remoteState.winner = data.winner;
+                                if (data.endReason) remoteState.endReason = data.endReason;
+                            }
+
                             const prevTurnCount = customState ? (customState.fullTurnCounter || 0) : -1;
                             const prevHistoryLen = customState ? (customState.history || []).length : 0;
                             const boardChanged = (remoteState.fullTurnCounter || 0) !== prevTurnCount
                                 || (remoteState.history || []).length !== prevHistoryLen
-                                || Boolean(remoteState.gameOver);
+                                || isRemoteGameOver;
 
                             const localBomb = onlineMyColor ? customState?.trojanBombId?.[onlineMyColor] : null;
                             const localPairs = onlineMyColor ? customState?.lovePairs?.[onlineMyColor] : null;
                             const prevBoardSnapshot = customState ? cloneBoard(customState.board) : null;
+
+                            const triggerRemoteEndgameIfNeeded = () => {
+                                const wKingExists = remoteState.board?.some(row => row.some(p => p && p.type === 'k' && p.color === 'w'));
+                                const bKingExists = remoteState.board?.some(row => row.some(p => p && p.type === 'k' && p.color === 'b'));
+
+                                if (isRemoteGameOver || !wKingExists || !bKingExists) {
+                                    if (remoteState.winner === 'draw') {
+                                        playStalemateCinemaAndFinish(remoteState.stalemateInfo?.trappedColor || 'w', true);
+                                    } else {
+                                        const resolvedWinner = remoteState.winner || data.winner || (!wKingExists ? 'b' : 'w');
+                                        const resolvedReason = remoteState.endReason || data.endReason || (!wKingExists || !bKingExists
+                                            ? `El Rey de ${resolvedWinner === 'w' ? 'Negras' : 'Blancas'} fue eliminado.`
+                                            : `Jaque Mate de las ${resolvedWinner === 'w' ? 'Blancas' : 'Negras'}.`);
+                                        playVictoryWaveAndFinish(resolvedWinner, resolvedReason, true);
+                                    }
+                                }
+                            };
 
                             const applyRemoteBoardAndFinish = (wasCaptureByEnemy = false, movedPieceType = 'p', destSqForFx = null) => {
                                 isApplyingRemoteSync = true;
@@ -4882,22 +4562,7 @@
                                 }
 
                                 isApplyingRemoteSync = false;
-
-                                // Verificar estado del tablero o bandera gameOver remota para disparar siempre la pantalla de derrota/victoria
-                                const wKingExists = remoteState.board?.some(row => row.some(p => p && p.type === 'k' && p.color === 'w'));
-                                const bKingExists = remoteState.board?.some(row => row.some(p => p && p.type === 'k' && p.color === 'b'));
-
-                                if (remoteState.gameOver || !wKingExists || !bKingExists) {
-                                    if (remoteState.winner === 'draw') {
-                                        playStalemateCinemaAndFinish(remoteState.stalemateInfo?.trappedColor || 'w', true);
-                                    } else {
-                                        const resolvedWinner = remoteState.winner || (!wKingExists ? 'b' : 'w');
-                                        const resolvedReason = remoteState.endReason || (!wKingExists || !bKingExists
-                                            ? `El Rey de ${resolvedWinner === 'w' ? 'Negras' : 'Blancas'} fue eliminado.`
-                                            : `Jaque Mate de las ${resolvedWinner === 'w' ? 'Blancas' : 'Negras'}.`);
-                                        playVictoryWaveAndFinish(resolvedWinner, resolvedReason, true);
-                                    }
-                                }
+                                triggerRemoteEndgameIfNeeded();
                             };
 
                             // Animar el movimiento de la pieza enemiga recibida en tiempo real
@@ -4944,6 +4609,9 @@
                     await window.MultiplayerBridge.updateDoc(roomRef, {
                         variantId: chosenVariant,
                         forfeitBy: null,
+                        gameOver: false,
+                        winner: null,
+                        endReason: '',
                         serializedState: JSON.stringify(customState),
                         updatedAt: Date.now()
                     });
@@ -4951,13 +4619,17 @@
             }
         }
 
-        async function pushStateToOnlineRoom() {
-            if (gameMode !== 'online' || !onlineRoomId || !window.MultiplayerBridge || isApplyingRemoteSync) return;
+        async function pushStateToOnlineRoom(forceIncludeEndgame = false) {
+            if (gameMode !== 'online' || !onlineRoomId || !window.MultiplayerBridge) return;
+            if (isApplyingRemoteSync && !forceIncludeEndgame) return;
             try {
                 const serialized = JSON.stringify(customState);
                 lastAppliedRemoteStateStr = serialized;
                 const roomRef = window.MultiplayerBridge.getRoomRef(onlineRoomId);
                 await window.MultiplayerBridge.updateDoc(roomRef, {
+                    gameOver: Boolean(customState.gameOver),
+                    winner: customState.winner || null,
+                    endReason: customState.endReason || '',
                     serializedState: serialized,
                     updatedAt: Date.now()
                 });
