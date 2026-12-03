@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Checkmate Den — Salón de Ajedrez</title>
+    <title>Checkmate.com — Chess Deluxe</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -775,7 +775,7 @@
     </div>
 
     <!-- MODAL DE VICTORIA / FIN DE PARTIDA + COACH IA -->
-    <div id="game-over-modal" class="fixed inset-0 bg-black/65 backdrop-blur-xs z-50 hidden flex items-center justify-center p-4">
+    <div id="game-over-modal" class="fixed inset-0 bg-black/75 backdrop-blur-sm z-[90] hidden flex items-center justify-center p-4">
         <div class="glass-panel rounded-3xl p-6 max-w-lg w-full shadow-2xl border-2 border-amber-500/40 max-h-[90vh] overflow-y-auto">
             <div class="text-center mb-4">
                 <div id="gameover-emblem" class="text-4xl mb-2">👑</div>
@@ -2985,9 +2985,13 @@
             let myCol = null;
             if (gameMode === 'bot') myCol = humanColor;
             else if (gameMode === 'online' && onlineMyColor) myCol = onlineMyColor;
+            else if (gameMode === 'local') {
+                // En modo 2 jugadores local, si el Rey del jugador actual fue capturado o está en jaque mate, ese bando perdió
+                myCol = winnerColor === 'w' ? 'b' : 'w';
+            }
             if (!myCol) return false;
 
-            // Verificar explícitamente si el Rey de mi bando fue capturado/eliminado o está en Jaque Mate
+            // 1. Verificar explícitamente si el Rey de mi bando fue capturado o eliminado del tablero
             let myKingAlive = false;
             if (customState && customState.board) {
                 for (let r = 0; r < 8; r++) {
@@ -3001,10 +3005,32 @@
                     if (myKingAlive) break;
                 }
             }
-            const myKingCheckmated = myKingAlive && isKingInCheckCustom(customState.board, myCol) && getAllCustomLegalMoves(myCol).length === 0;
-            const opponentDeclaredWinner = winnerColor !== myCol;
+            if (!myKingAlive) return true;
 
-            return (!myKingAlive || myKingCheckmated || opponentDeclaredWinner);
+            // 2. Verificar si mi Rey está en Jaque Mate
+            const prevTurn = customState.turn;
+            customState.turn = myCol;
+            const myKingCheckmated = isKingInCheckCustom(customState.board, myCol) && getAllCustomLegalMoves(myCol).length === 0;
+            customState.turn = prevTurn;
+            if (myKingCheckmated) return true;
+
+            // 3. Verificar si el ganador declarado es el oponente
+            return winnerColor !== myCol;
+        }
+
+        function closeAllBlockingModalsForEndgame() {
+            [
+                'promotion-modal',
+                'trojan-bomb-modal',
+                'local-pass-modal',
+                'lovestruck-picker-modal',
+                'lucky-dice-modal',
+                'morphic-form-modal',
+                'share-room-modal'
+            ].forEach(id => {
+                const el = document.getElementById(id);
+                if (el) el.classList.add('hidden');
+            });
         }
 
         function evaluateViewerOutcome(winnerColor) {
@@ -3019,11 +3045,15 @@
             };
         }
 
+        let endGameModalTimeout = null;
+
         function playVictoryWaveAndFinish(winnerColor, reasonText, forceReplay = false) {
             if (customState.gameOver && !forceReplay) return;
             customState.gameOver = true;
             customState.winner = winnerColor;
             customState.endReason = reasonText;
+
+            closeAllBlockingModalsForEndgame();
 
             const outcome = evaluateViewerOutcome(winnerColor);
             const viewerLost = outcome.isLoser;
@@ -3080,7 +3110,7 @@
                             : (winnerColor === 'w'
                                 ? (isLight ? 'wave-tile-gold-light' : 'wave-tile-gold-dark')
                                 : (isLight ? 'wave-tile-bronze-light' : 'wave-tile-bronze-dark'));
-                        setTimeout(() => cell.classList.add(cls), (r + c) * 55);
+                        setTimeout(() => cell.classList.add(cls), (r + c) * 45);
                     }
                 }
             }
@@ -3089,7 +3119,10 @@
             if (gameMode === 'online' && !isApplyingRemoteSync) {
                 pushStateToOnlineRoom();
             }
-            setTimeout(() => openGameOverModal(winnerColor, reasonText), 950);
+            if (endGameModalTimeout) clearTimeout(endGameModalTimeout);
+            endGameModalTimeout = setTimeout(() => {
+                openGameOverModal(winnerColor, reasonText);
+            }, 680);
         }
 
         function playStalemateCinemaAndFinish(trappedColor, forceReplay = false) {
@@ -4239,6 +4272,7 @@
         }
 
         function openGameOverModal(winnerColor, reasonText) {
+            closeAllBlockingModalsForEndgame();
             const modal = document.getElementById('game-over-modal');
             const modalCard = modal ? modal.querySelector('.glass-panel') : null;
             const maxIdx = Math.max(0, customState.timeline.length - 1);
@@ -4276,8 +4310,7 @@
                 titleEl.textContent = `¡Has Ganado! (${winnerColor === 'w' ? 'Blancas' : 'Negras'})`;
                 titleEl.className = 'font-display font-bold text-2xl mb-1 text-amber-800';
             }
-            document.getElementById('gameover-reason').textContent = reasonText;
-
+            document.getElementById('gameover-reason').textContent = reasonText || customState.endReason || 'Partida finalizada.';
             const counts = { brilliant: 0, great: 0, good: 0, mistake: 0, blunder: 0 };
             customState.timeline.forEach(t => { if (counts[t.tag] !== undefined) counts[t.tag]++; });
 
@@ -4850,11 +4883,19 @@
 
                                 isApplyingRemoteSync = false;
 
-                                if (remoteState.gameOver) {
+                                // Verificar estado del tablero o bandera gameOver remota para disparar siempre la pantalla de derrota/victoria
+                                const wKingExists = remoteState.board?.some(row => row.some(p => p && p.type === 'k' && p.color === 'w'));
+                                const bKingExists = remoteState.board?.some(row => row.some(p => p && p.type === 'k' && p.color === 'b'));
+
+                                if (remoteState.gameOver || !wKingExists || !bKingExists) {
                                     if (remoteState.winner === 'draw') {
                                         playStalemateCinemaAndFinish(remoteState.stalemateInfo?.trappedColor || 'w', true);
-                                    } else if (remoteState.winner) {
-                                        playVictoryWaveAndFinish(remoteState.winner, remoteState.endReason || 'Partida finalizada.', true);
+                                    } else {
+                                        const resolvedWinner = remoteState.winner || (!wKingExists ? 'b' : 'w');
+                                        const resolvedReason = remoteState.endReason || (!wKingExists || !bKingExists
+                                            ? `El Rey de ${resolvedWinner === 'w' ? 'Negras' : 'Blancas'} fue eliminado.`
+                                            : `Jaque Mate de las ${resolvedWinner === 'w' ? 'Blancas' : 'Negras'}.`);
+                                        playVictoryWaveAndFinish(resolvedWinner, resolvedReason, true);
                                     }
                                 }
                             };
