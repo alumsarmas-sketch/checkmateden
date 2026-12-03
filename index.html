@@ -503,7 +503,7 @@
             <div class="flex rounded-2xl bg-black/5 p-1 border border-black/10 text-xs font-semibold">
                 <button id="mode-bot-btn" onclick="setGameMode('bot')" class="px-2.5 py-1.5 rounded-xl bg-white shadow-xs transition">🤖 vs Bot</button>
                 <button id="mode-local-btn" onclick="setGameMode('local')" class="px-2.5 py-1.5 rounded-xl opacity-75 hover:opacity-100 transition">👥 2 Jugadores</button>
-                <button id="mode-online-btn" onclick="openShareRoomModal()" class="px-2.5 py-1.5 rounded-xl opacity-75 hover:opacity-100 transition flex items-center gap-1">🌐 Con Amigo</button>
+                <button id="mode-online-btn" onclick="openShareRoomModal(null, true)" class="px-2.5 py-1.5 rounded-xl opacity-75 hover:opacity-100 transition flex items-center gap-1">🌐 Con Amigo</button>
             </div>
 
             <!-- Selector Bando vs Bot -->
@@ -520,7 +520,7 @@
             </select>
 
             <!-- Botón Compartir Enlace Directo -->
-            <button onclick="openShareRoomModal()" class="px-3.5 py-2 rounded-2xl bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-bold shadow transition flex items-center gap-1.5 hover:-translate-y-0.5" title="Crear o compartir enlace para jugar con un amigo">
+            <button onclick="openShareRoomModal(null, true)" class="px-3.5 py-2 rounded-2xl bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-bold shadow transition flex items-center gap-1.5 hover:-translate-y-0.5" title="Crear una sala nueva para jugar con un amigo">
                 <span>🔗</span>
                 <span class="hidden sm:inline">Invitar Amigo</span>
             </button>
@@ -624,9 +624,9 @@
                     <span>⇅</span>
                     <span>Girar Tablero</span>
                 </button>
-                <button onclick="openShareRoomModal()" class="px-4 py-2 rounded-2xl glass-panel hover:bg-white text-xs font-bold transition flex items-center gap-1.5 hover:-translate-y-0.5">
+                <button onclick="openShareRoomModal(null, true)" class="px-4 py-2 rounded-2xl glass-panel hover:bg-white text-xs font-bold transition flex items-center gap-1.5 hover:-translate-y-0.5">
                     <span>🔗</span>
-                    <span>Compartir Sala</span>
+                    <span>Nueva Sala Amigo</span>
                 </button>
                 <button onclick="openVariantRulesInLibrary()" class="px-4 py-2 rounded-2xl glass-panel hover:bg-white text-xs font-bold transition flex items-center gap-1.5 hover:-translate-y-0.5">
                     <span>📜</span>
@@ -878,9 +878,12 @@
 
             <!-- Paso 2: Enlace de Invitación -->
             <div class="p-3.5 rounded-2xl bg-emerald-950/10 border border-emerald-700/25 space-y-2">
-                <div class="flex items-center justify-between">
+                <div class="flex items-center justify-between gap-2">
                     <span class="text-[11px] font-bold uppercase tracking-wider text-emerald-900">3. Enlace de Invitación Directa</span>
-                    <span id="room-code-badge" class="text-[11px] font-mono font-bold px-2 py-0.5 rounded-lg bg-emerald-800 text-white">Sala: ---</span>
+                    <div class="flex items-center gap-1.5">
+                        <button onclick="createFreshOnlineRoom()" class="text-[10px] font-bold px-2 py-0.5 rounded-lg bg-white hover:bg-emerald-50 border border-emerald-700/30 text-emerald-900 transition" title="Generar un código de sala completamente nuevo">🔄 Nueva Sala</button>
+                        <span id="room-code-badge" class="text-[11px] font-mono font-bold px-2 py-0.5 rounded-lg bg-emerald-800 text-white">Sala: ---</span>
+                    </div>
                 </div>
                 <div class="flex gap-2">
                     <input id="share-room-url-input" type="text" readonly class="flex-1 px-3 py-2 rounded-xl bg-white border border-black/15 text-[11px] font-mono select-all outline-none" value="Generando enlace de sala...">
@@ -1352,6 +1355,8 @@
         let onlineDisconnectCheckTimer = null;
         let onlineRoomData = null;
         let isApplyingRemoteSync = false;
+        let lastAppliedRemoteStateStr = null;
+        let lastAppliedRemoteTurnCount = -1;
 
         let selectedSquare = null;
         let legalTargetsForSelected = [];
@@ -2244,10 +2249,15 @@
                 }
             }
 
-            // Seleccionar pieza propia
+            // Seleccionar o deseleccionar pieza propia cómodamente
             if (clickedPiece && clickedPiece.color === turnCol) {
-                selectedSquare = { r, c };
-                legalTargetsForSelected = getLegalMovesForSquare(r, c);
+                if (selectedSquare && selectedSquare.r === r && selectedSquare.c === c) {
+                    selectedSquare = null;
+                    legalTargetsForSelected = [];
+                } else {
+                    selectedSquare = { r, c };
+                    legalTargetsForSelected = getLegalMovesForSquare(r, c);
+                }
                 renderBoard();
             } else {
                 selectedSquare = null;
@@ -2954,9 +2964,8 @@
             if (gameMode === 'online' && onlineMyColor) return winnerColor !== onlineMyColor;
             return false;
         }
-
-        function playVictoryWaveAndFinish(winnerColor, reasonText) {
-            if (customState.gameOver) return;
+        function playVictoryWaveAndFinish(winnerColor, reasonText, forceReplay = false) {
+            if (customState.gameOver && !forceReplay) return;
             customState.gameOver = true;
             customState.winner = winnerColor;
             customState.endReason = reasonText;
@@ -3023,10 +3032,11 @@
             if (gameMode === 'online' && !isApplyingRemoteSync) {
                 pushStateToOnlineRoom();
             }
-            setTimeout(() => openGameOverModal(winnerColor, reasonText), 1350);
+            setTimeout(() => openGameOverModal(winnerColor, reasonText), 1150);
         }
 
-        function playStalemateCinemaAndFinish(trappedColor) {
+        function playStalemateCinemaAndFinish(trappedColor, forceReplay = false) {
+            if (customState.gameOver && !forceReplay) return;
             const blockerIds = [];
             for (let r = 0; r < 8; r++) {
                 for (let c = 0; c < 8; c++) {
@@ -3873,13 +3883,13 @@
                         cell.appendChild(wrap);
                     }
 
-                    // Puntos de movimiento legal
+                    // Puntos de movimiento legal (amplios y cómodos de pulsar)
                     const legalTarget = legalTargetsForSelected.find(m => m.toR === r && m.toC === c);
                     if (legalTarget) {
                         const dot = document.createElement('div');
                         dot.className = piece
-                            ? 'absolute inset-1 rounded-full border-4 border-emerald-500/80 z-20 pointer-events-none'
-                            : 'w-3.5 h-3.5 rounded-full bg-emerald-600/75 z-20 pointer-events-none shadow';
+                            ? 'absolute inset-1 rounded-full border-4 border-emerald-500/90 bg-emerald-400/15 z-20 pointer-events-none'
+                            : 'w-4 h-4 sm:w-5 sm:h-5 rounded-full bg-emerald-600/85 ring-2 ring-white/80 z-20 pointer-events-none shadow-md';
                         cell.appendChild(dot);
                     }
 
@@ -4529,12 +4539,51 @@
             });
         }
 
-        async function openShareRoomModal(invitedId = null) {
+        function generateFreshRoomCode() {
+            return `CD-${Date.now().toString(36).slice(-4).toUpperCase()}${Math.random().toString(36).substring(2, 5).toUpperCase()}`;
+        }
+
+        async function createFreshOnlineRoom() {
+            stopOnlinePresenceTimers();
+            if (onlineRoomUnsubscribe) {
+                onlineRoomUnsubscribe();
+                onlineRoomUnsubscribe = null;
+            }
+            onlineRoomId = null;
+            onlineMyColor = null;
+            onlineRoomData = null;
+            lastAppliedRemoteStateStr = null;
+            lastAppliedRemoteTurnCount = -1;
+            boardFlipped = false;
+
+            const freshRoom = generateFreshRoomCode();
+            initGameState();
+            await openShareRoomModal(freshRoom, false);
+        }
+
+        async function openShareRoomModal(invitedId = null, forceNewRoom = false) {
             populateRoomVariantDropdown();
             document.getElementById('share-room-modal').classList.remove('hidden');
 
+            if (forceNewRoom) {
+                stopOnlinePresenceTimers();
+                if (onlineRoomUnsubscribe) {
+                    onlineRoomUnsubscribe();
+                    onlineRoomUnsubscribe = null;
+                }
+                onlineRoomId = null;
+                onlineMyColor = null;
+                onlineRoomData = null;
+                lastAppliedRemoteStateStr = null;
+                lastAppliedRemoteTurnCount = -1;
+                boardFlipped = false;
+                initGameState();
+            }
+
             const urlParams = new URLSearchParams(window.location.search);
-            const targetRoom = invitedId || onlineRoomId || urlParams.get('sala') || `CD-${Math.random().toString(36).substring(2, 8).toUpperCase()}`;
+            const targetRoom = forceNewRoom
+                ? generateFreshRoomCode()
+                : (invitedId || onlineRoomId || urlParams.get('sala') || generateFreshRoomCode());
 
             setGameMode('online');
             await joinOrCreateOnlineRoom(targetRoom);
@@ -4674,10 +4723,16 @@
                         return;
                     }
 
-                    if (data.serializedState) {
+                    if (data.serializedState && data.serializedState !== lastAppliedRemoteStateStr) {
                         try {
+                            lastAppliedRemoteStateStr = data.serializedState;
                             const remoteState = JSON.parse(data.serializedState);
-                            const wasAlreadyOver = customState && customState.gameOver;
+                            const wasAlreadyOver = Boolean(customState && customState.gameOver);
+                            const prevTurnCount = customState ? (customState.fullTurnCounter || 0) : -1;
+                            const boardChanged = (remoteState.fullTurnCounter || 0) !== prevTurnCount
+                                || (remoteState.history || []).length !== (customState?.history || []).length
+                                || Boolean(remoteState.gameOver);
+
                             const localBomb = onlineMyColor ? customState?.trojanBombId?.[onlineMyColor] : null;
                             const localPairs = onlineMyColor ? customState?.lovePairs?.[onlineMyColor] : null;
 
@@ -4690,17 +4745,32 @@
                                 customState.lovePairs[onlineMyColor] = localPairs;
                             }
 
-                            selectedSquare = null;
-                            legalTargetsForSelected = [];
+                            // Solo limpiar los puntos de movimiento si realmente hubo una jugada nueva en el tablero
+                            if (boardChanged) {
+                                selectedSquare = null;
+                                legalTargetsForSelected = [];
+                            } else if (selectedSquare) {
+                                const stillMine = customState.board[selectedSquare.r]?.[selectedSquare.c];
+                                if (stillMine && stillMine.color === customState.turn) {
+                                    legalTargetsForSelected = getLegalMovesForSquare(selectedSquare.r, selectedSquare.c);
+                                } else {
+                                    selectedSquare = null;
+                                    legalTargetsForSelected = [];
+                                }
+                            }
+
                             renderBoard();
                             renderHistoryList();
                             renderVariantActionBar();
                             updateStatusUI();
                             isApplyingRemoteSync = false;
 
-                            if (remoteState.gameOver && !wasAlreadyOver && remoteState.winner) {
-                                customState.gameOver = false;
-                                playVictoryWaveAndFinish(remoteState.winner, remoteState.endReason || 'Partida finalizada.');
+                            if (remoteState.gameOver && !wasAlreadyOver) {
+                                if (remoteState.winner === 'draw') {
+                                    playStalemateCinemaAndFinish(remoteState.stalemateInfo?.trappedColor || 'w', true);
+                                } else if (remoteState.winner) {
+                                    playVictoryWaveAndFinish(remoteState.winner, remoteState.endReason || 'Partida finalizada.', true);
+                                }
                             }
                         } catch (e) {
                             isApplyingRemoteSync = false;
@@ -4736,9 +4806,11 @@
         async function pushStateToOnlineRoom() {
             if (gameMode !== 'online' || !onlineRoomId || !window.MultiplayerBridge || isApplyingRemoteSync) return;
             try {
+                const serialized = JSON.stringify(customState);
+                lastAppliedRemoteStateStr = serialized;
                 const roomRef = window.MultiplayerBridge.getRoomRef(onlineRoomId);
                 await window.MultiplayerBridge.updateDoc(roomRef, {
-                    serializedState: JSON.stringify(customState),
+                    serializedState: serialized,
                     updatedAt: Date.now()
                 });
             } catch (e) {
