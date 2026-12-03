@@ -2982,17 +2982,51 @@
 
         function didLocalViewerLose(winnerColor) {
             if (!winnerColor || winnerColor === 'draw') return false;
-            if (gameMode === 'bot') return winnerColor !== humanColor;
-            if (gameMode === 'online' && onlineMyColor) return winnerColor !== onlineMyColor;
-            return false;
+            let myCol = null;
+            if (gameMode === 'bot') myCol = humanColor;
+            else if (gameMode === 'online' && onlineMyColor) myCol = onlineMyColor;
+            if (!myCol) return false;
+
+            // Verificar explícitamente si el Rey de mi bando fue capturado/eliminado o está en Jaque Mate
+            let myKingAlive = false;
+            if (customState && customState.board) {
+                for (let r = 0; r < 8; r++) {
+                    for (let c = 0; c < 8; c++) {
+                        const p = customState.board[r][c];
+                        if (p && p.type === 'k' && p.color === myCol) {
+                            myKingAlive = true;
+                            break;
+                        }
+                    }
+                    if (myKingAlive) break;
+                }
+            }
+            const myKingCheckmated = myKingAlive && isKingInCheckCustom(customState.board, myCol) && getAllCustomLegalMoves(myCol).length === 0;
+            const opponentDeclaredWinner = winnerColor !== myCol;
+
+            return (!myKingAlive || myKingCheckmated || opponentDeclaredWinner);
         }
+
+        function evaluateViewerOutcome(winnerColor) {
+            if (!winnerColor || winnerColor === 'draw') {
+                return { status: 'draw', isWinner: false, isLoser: false };
+            }
+            const isLoser = didLocalViewerLose(winnerColor);
+            return {
+                status: isLoser ? 'loss' : 'win',
+                isWinner: !isLoser,
+                isLoser
+            };
+        }
+
         function playVictoryWaveAndFinish(winnerColor, reasonText, forceReplay = false) {
             if (customState.gameOver && !forceReplay) return;
             customState.gameOver = true;
             customState.winner = winnerColor;
             customState.endReason = reasonText;
 
-            const viewerLost = didLocalViewerLose(winnerColor);
+            const outcome = evaluateViewerOutcome(winnerColor);
+            const viewerLost = outcome.isLoser;
             if (viewerLost) SoundFX.defeat();
             else SoundFX.victory();
 
@@ -4206,6 +4240,7 @@
 
         function openGameOverModal(winnerColor, reasonText) {
             const modal = document.getElementById('game-over-modal');
+            const modalCard = modal ? modal.querySelector('.glass-panel') : null;
             const maxIdx = Math.max(0, customState.timeline.length - 1);
             reviewTimelineIndex = maxIdx;
 
@@ -4213,24 +4248,32 @@
             if (replayBar) replayBar.classList.remove('hidden');
             const badge = document.getElementById('replay-step-badge');
             if (badge) badge.textContent = `Jugada ${reviewTimelineIndex} / ${maxIdx}`;
-            const viewerLost = didLocalViewerLose(winnerColor);
+
+            const outcome = evaluateViewerOutcome(winnerColor);
             const emblemEl = document.getElementById('gameover-emblem');
             const titleEl = document.getElementById('gameover-title');
 
-            if (winnerColor === 'draw') {
+            if (modalCard) {
+                modalCard.classList.remove('border-amber-500/40', 'border-red-600/80', 'bg-red-950/15', 'border-emerald-500/70');
+            }
+
+            if (outcome.status === 'draw') {
+                if (modalCard) modalCard.classList.add('border-amber-500/40');
                 emblemEl.textContent = '🤝';
                 emblemEl.className = 'text-4xl mb-2';
                 titleEl.textContent = 'Tablas en el Salón';
                 titleEl.className = 'font-display font-bold text-2xl mb-1';
-            } else if (viewerLost) {
+            } else if (outcome.isLoser) {
+                if (modalCard) modalCard.classList.add('border-red-600/80', 'bg-red-950/15');
                 emblemEl.textContent = '💀';
                 emblemEl.className = 'text-5xl mb-2 animate-bounce';
                 titleEl.textContent = 'Has Perdido la Partida';
                 titleEl.className = 'font-display font-bold text-2xl mb-1 text-red-700';
             } else {
+                if (modalCard) modalCard.classList.add('border-emerald-500/70');
                 emblemEl.textContent = winnerColor === 'w' ? '♔' : '♚';
                 emblemEl.className = 'text-5xl mb-2 animate-bounce';
-                titleEl.textContent = `¡Victoria de las ${winnerColor === 'w' ? 'Blancas' : 'Negras'}!`;
+                titleEl.textContent = `¡Has Ganado! (${winnerColor === 'w' ? 'Blancas' : 'Negras'})`;
                 titleEl.className = 'font-display font-bold text-2xl mb-1 text-amber-800';
             }
             document.getElementById('gameover-reason').textContent = reasonText;
