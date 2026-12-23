@@ -108,37 +108,7 @@
         }
 
         .active-turn-card {
-            ring: 2px;
             box-shadow: 0 0 0 2px var(--accent-primary), 0 8px 20px -6px rgba(0, 0, 0, 0.22);
-        }
-
-        .salon-medallion {
-            position: fixed;
-            left: 50%;
-            top: 52%;
-            width: min(86vw, 760px);
-            height: min(86vw, 760px);
-            transform: translate(-50%, -50%);
-            border-radius: 9999px;
-            border: 1px solid rgba(140, 90, 40, 0.14);
-            box-shadow: inset 0 0 80px rgba(255, 255, 255, 0.25);
-            pointer-events: none;
-            z-index: 0;
-        }
-
-        .glass-panel {
-            background: var(--panel-bg);
-            border: 1px solid var(--panel-border);
-            backdrop-filter: blur(12px);
-            -webkit-backdrop-filter: blur(12px);
-            transition: background 0.5s ease, border-color 0.5s ease;
-        }
-
-        .board-frame {
-            background: var(--board-frame);
-            border: 3px solid var(--board-trim);
-            box-shadow: 0 22px 50px rgba(0, 0, 0, 0.28), inset 0 0 18px rgba(0, 0, 0, 0.45);
-            transition: background 0.6s ease, border-color 0.6s ease;
         }
 
         /* Tablero en Jaque Mate: Blanco y Dorado (Blancas) / Blanco y Bronce (Negras) */
@@ -201,33 +171,6 @@
         .wave-tile-defeat-dark {
             background-color: #7f1d1d !important;
             animation: defeatWaveTileCrimson 0.65s ease forwards;
-        }
-        .sq-dark {
-            background-color: var(--sq-dark);
-            transition: background-color 0.45s ease;
-        }
-
-        /* Onda de victoria progresiva en tablero */
-        @keyframes victoryWaveTileGold {
-            0% { transform: scale(1); }
-            45% { transform: scale(1.05); filter: brightness(1.18); }
-            100% { transform: scale(1); }
-        }
-        .wave-tile-gold-light {
-            background-color: #ffffff !important;
-            animation: victoryWaveTileGold 0.65s ease forwards;
-        }
-        .wave-tile-gold-dark {
-            background-color: #eab308 !important;
-            animation: victoryWaveTileGold 0.65s ease forwards;
-        }
-        .wave-tile-bronze-light {
-            background-color: #fffbeb !important;
-            animation: victoryWaveTileGold 0.65s ease forwards;
-        }
-        .wave-tile-bronze-dark {
-            background-color: #b45309 !important;
-            animation: victoryWaveTileGold 0.65s ease forwards;
         }
 
         .piece-shadow {
@@ -774,8 +717,8 @@
         </div>
     </div>
 
-    <!-- MODAL DE VICTORIA / FIN DE PARTIDA + COACH IA -->
-    <div id="game-over-modal" class="fixed inset-0 bg-black/85 backdrop-blur-md z-[120] hidden flex items-center justify-center p-3 sm:p-6">
+    <!-- MODAL DE VICTORIA / DERROTA / FIN DE PARTIDA + COACH IA -->
+    <div id="game-over-modal" class="fixed inset-0 bg-black/85 backdrop-blur-md z-[120] hidden flex items-center justify-center p-3 sm:p-6" style="display: none;">
         <div id="game-over-modal-card" class="glass-panel rounded-3xl p-6 sm:p-8 max-w-2xl w-full shadow-2xl border-4 border-amber-500/40 max-h-[92vh] overflow-y-auto">
             <div class="text-center mb-5">
                 <div id="gameover-emblem" class="text-6xl sm:text-7xl mb-3">👑</div>
@@ -971,9 +914,7 @@
             getDoc,
             setDoc,
             updateDoc,
-            onSnapshot,
-            victory: () => { playTone(440, 0.18, 'triangle', 0.14); playTone(554, 0.18, 'triangle', 0.14, 0.12); playTone(659, 0.24, 'triangle', 0.15, 0.24); playTone(880, 0.4, 'triangle', 0.16, 0.36); },
-            defeat: () => { playTone(392, 0.22, 'sawtooth', 0.13); playTone(349, 0.24, 'sawtooth', 0.13, 0.18); playTone(311, 0.28, 'sawtooth', 0.14, 0.36); playTone(220, 0.55, 'triangle', 0.16, 0.54); }
+            onSnapshot
         };
 
         window.dispatchEvent(new Event('multiplayer-bridge-ready'));
@@ -1277,58 +1218,66 @@
 
         function ensureAudio() {
             if (!soundEnabled) return null;
-            if (!audioCtx) {
-                const Ctx = window.AudioContext || window.webkitAudioContext;
-                if (Ctx) audioCtx = new Ctx();
+            try {
+                if (!audioCtx) {
+                    const Ctx = window.AudioContext || window.webkitAudioContext;
+                    if (Ctx) audioCtx = new Ctx();
+                }
+                if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+                return audioCtx;
+            } catch (e) {
+                return null;
             }
-            if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
-            return audioCtx;
         }
 
         function playTone(freq, dur, type = 'sine', vol = 0.12, delay = 0) {
-            const ctx = ensureAudio();
-            if (!ctx) return;
-            const osc = ctx.createOscillator();
-            const gain = ctx.createGain();
-            osc.type = type;
-            osc.frequency.setValueAtTime(freq, ctx.currentTime + delay);
-            gain.gain.setValueAtTime(vol, ctx.currentTime + delay);
-            gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + delay + dur);
-            osc.connect(gain);
-            gain.connect(ctx.destination);
-            osc.start(ctx.currentTime + delay);
-            osc.stop(ctx.currentTime + delay + dur);
+            try {
+                const ctx = ensureAudio();
+                if (!ctx) return;
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                osc.type = type;
+                osc.frequency.setValueAtTime(freq, ctx.currentTime + delay);
+                gain.gain.setValueAtTime(vol, ctx.currentTime + delay);
+                gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + delay + dur);
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+                osc.start(ctx.currentTime + delay);
+                osc.stop(ctx.currentTime + delay + dur);
+            } catch (e) {
+                /* audio bloqueado en navegador; continuar sin interrumpir */
+            }
         }
 
         const SoundFX = {
             move: () => playTone(260, 0.09, 'triangle', 0.12),
             pieceMove: (type) => {
                 switch (type) {
-                    case 'p': // Peón: toque seco y ligero de madera
+                    case 'p':
                         playTone(320, 0.07, 'triangle', 0.11);
                         break;
-                    case 'n': // Caballo: doble galope rítmico
+                    case 'n':
                         playTone(230, 0.06, 'triangle', 0.12, 0);
                         playTone(310, 0.08, 'triangle', 0.13, 0.065);
                         break;
-                    case 'b': // Alfil: destello cristalino diagonal
+                    case 'b':
                         playTone(490, 0.11, 'sine', 0.1, 0);
                         playTone(620, 0.12, 'sine', 0.08, 0.04);
                         break;
-                    case 'r': // Torre: desplazamiento pesado de piedra
+                    case 'r':
                         playTone(145, 0.13, 'sawtooth', 0.11, 0);
                         playTone(115, 0.14, 'triangle', 0.12, 0.03);
                         break;
-                    case 'q': // Dama: acorde imperial brillante
+                    case 'q':
                         playTone(440, 0.12, 'sine', 0.1, 0);
                         playTone(554, 0.13, 'triangle', 0.09, 0.03);
                         playTone(659, 0.15, 'sine', 0.08, 0.06);
                         break;
-                    case 'k': // Rey: paso solemne profundo
+                    case 'k':
                         playTone(196, 0.14, 'triangle', 0.14, 0);
                         playTone(294, 0.16, 'sine', 0.11, 0.05);
                         break;
-                    default: // Morphic: resonancia etérea
+                    default:
                         playTone(370, 0.11, 'sine', 0.1, 0);
                         playTone(520, 0.13, 'sine', 0.09, 0.05);
                         break;
@@ -1349,7 +1298,8 @@
                 playTone(210, 0.35, 'square', 0.14, 0.12);
             },
             magic: () => { playTone(440, 0.14, 'sine', 0.1); playTone(660, 0.18, 'sine', 0.1, 0.07); playTone(880, 0.22, 'sine', 0.09, 0.14); },
-            victory: () => { playTone(440, 0.18, 'triangle', 0.14); playTone(554, 0.18, 'triangle', 0.14, 0.12); playTone(659, 0.24, 'triangle', 0.15, 0.24); playTone(880, 0.4, 'triangle', 0.16, 0.36); }
+            victory: () => { playTone(440, 0.18, 'triangle', 0.14); playTone(554, 0.18, 'triangle', 0.14, 0.12); playTone(659, 0.24, 'triangle', 0.15, 0.24); playTone(880, 0.4, 'triangle', 0.16, 0.36); },
+            defeat: () => { playTone(392, 0.22, 'sawtooth', 0.13); playTone(349, 0.24, 'sawtooth', 0.13, 0.18); playTone(311, 0.28, 'sawtooth', 0.14, 0.36); playTone(220, 0.55, 'triangle', 0.16, 0.54); }
         };
 
         function toggleSound() {
@@ -1387,6 +1337,7 @@
         let isAnimating = false;
         let morphicControlPending = false;
         let reviewTimelineIndex = 0;
+        let hasOpenedGameOverForCurrentMatch = false;
 
         let customState = null;
 
@@ -1459,6 +1410,12 @@
             isAnimating = false;
             morphicControlPending = false;
             reviewTimelineIndex = 0;
+            hasOpenedGameOverForCurrentMatch = false;
+            if (endGameModalTimeout) {
+                clearTimeout(endGameModalTimeout);
+                endGameModalTimeout = null;
+            }
+            closeGameOverModal();
 
             const replayBar = document.getElementById('postgame-replay-bar');
             if (replayBar) replayBar.classList.add('hidden');
@@ -1889,7 +1846,6 @@
                 }
 
                 if (activeVariant === 'quoridor') {
-                    // En Quoridor el peón también puede moverse lateralmente 1 casilla y saltar sobre el peón rival
                     for (const [dr, dc] of [[0, -1], [0, 1], [-dir, 0]]) {
                         const sr = r + dr, sc = c + dc;
                         if (inBounds(sr, sc) && !isWallBlockingStep(r, c, sr, sc) && !b[sr][sc]) {
@@ -2572,8 +2528,12 @@
                 }
             }
 
-            const enemyKingAlive = customState.board.some(row => row.some(x => x && x.type === 'k' && x.color === enemy));
-            const myKingAlive = customState.board.some(row => row.some(x => x && x.type === 'k' && x.color === color));
+            const enemyKingAlive = activeVariant === 'quoridor'
+                ? true
+                : customState.board.some(row => row.some(x => x && x.type === 'k' && x.color === enemy));
+            const myKingAlive = activeVariant === 'quoridor'
+                ? true
+                : customState.board.some(row => row.some(x => x && x.type === 'k' && x.color === color));
             const isCheck = enemyKingAlive && isKingInCheckCustom(customState.board, enemy);
 
             if (isCheck && activeVariant === 'threejaques') {
@@ -2679,12 +2639,14 @@
                 return { status: 'neutral', isWinner: true, isLoser: false };
             }
 
-            const myKingExists = customState && customState.board
-                ? customState.board.some(row => row.some(p => p && p.type === 'k' && p.color === viewerCol))
-                : true;
-            const myKingInCheckmate = customState && customState.board && myKingExists
-                ? (isKingInCheckCustom(customState.board, viewerCol) && getAllCustomLegalMoves(viewerCol).length === 0)
-                : false;
+            let myKingExists = true;
+            let myKingInCheckmate = false;
+            if (activeVariant !== 'quoridor' && customState && customState.board) {
+                myKingExists = customState.board.some(row => row.some(p => p && p.type === 'k' && p.color === viewerCol));
+                if (myKingExists && activeVariant !== 'fog') {
+                    myKingInCheckmate = isKingInCheckCustom(customState.board, viewerCol) && getAllCustomLegalMoves(viewerCol).length === 0;
+                }
+            }
 
             const isLoser = !myKingExists || myKingInCheckmate || (winnerColor && winnerColor !== viewerCol);
             return {
@@ -2696,7 +2658,7 @@
 
         let endGameModalTimeout = null;
 
-        function playVictoryWaveAndFinish(winnerColor, reasonText, forceReplay = false) {
+        function playVictoryWaveAndFinish(winnerColor, reasonText, forceReplay = false, fromRemote = false) {
             if (customState.gameOver && !forceReplay) return;
             customState.gameOver = true;
             customState.winner = winnerColor;
@@ -2764,18 +2726,19 @@
             }
 
             updateStatusUI();
-            if (gameMode === 'online' && !isApplyingRemoteSync) {
+            if (gameMode === 'online' && !isApplyingRemoteSync && !fromRemote) {
                 pushStateToOnlineRoom(true);
             }
             if (endGameModalTimeout) clearTimeout(endGameModalTimeout);
-            // Mostrar de inmediato si eres el perdedor o tras breve onda si ganaste
-            const delayMs = outcome.isLoser ? 220 : 620;
-            endGameModalTimeout = setTimeout(() => {
-                openGameOverModal(winnerColor, reasonText);
-            }, delayMs);
+            if (!fromRemote) {
+                const delayMs = outcome.isLoser ? 220 : 620;
+                endGameModalTimeout = setTimeout(() => {
+                    openGameOverModal(winnerColor, reasonText);
+                }, delayMs);
+            }
         }
 
-        function playStalemateCinemaAndFinish(trappedColor, forceReplay = false) {
+        function playStalemateCinemaAndFinish(trappedColor, forceReplay = false, fromRemote = false) {
             if (customState.gameOver && !forceReplay) return;
             const blockerIds = [];
             for (let r = 0; r < 8; r++) {
@@ -2791,10 +2754,13 @@
             SoundFX.defeat();
             renderBoard();
             updateStatusUI();
-            if (gameMode === 'online' && !isApplyingRemoteSync) {
+            if (gameMode === 'online' && !isApplyingRemoteSync && !fromRemote) {
                 pushStateToOnlineRoom(true);
             }
-            setTimeout(() => openGameOverModal('draw', customState.endReason), 850);
+            if (endGameModalTimeout) clearTimeout(endGameModalTimeout);
+            if (!fromRemote) {
+                endGameModalTimeout = setTimeout(() => openGameOverModal('draw', customState.endReason), 850);
+            }
         }
 
         // =========================================================================
@@ -3206,7 +3172,6 @@
                         return;
                     }
                 } else {
-                    // Empate: tanto el Atacante como el Defensor son capturados
                     if (attPiece && attPiece.type !== 'k' && !attPiece.isMorphic) {
                         customState.capturedBy[enemy].push(attPiece.type);
                     }
@@ -3256,7 +3221,9 @@
                     return;
                 }
 
-                if (gameMode === 'bot' && customState.turn !== humanColor && !customState.gameOver) {
+                if (gameMode === 'online' && !isApplyingRemoteSync) {
+                    pushStateToOnlineRoom();
+                } else if (gameMode === 'bot' && customState.turn !== humanColor && !customState.gameOver) {
                     setTimeout(triggerBotTurn, 420);
                 }
             }, 950);
@@ -3287,7 +3254,6 @@
                 renderHistoryList();
                 updateStatusUI();
 
-                // Si Morphic quedó sin movimientos legales posibles, vuelve a neutral y cede el turno automáticamente
                 if (legalTargetsForSelected.length === 0) {
                     morphicControlPending = false;
                     selectedSquare = null;
@@ -3302,6 +3268,8 @@
                     updateStatusUI();
                     if (gameMode === 'bot' && customState.turn !== humanColor) {
                         setTimeout(triggerBotTurn, 420);
+                    } else if (gameMode === 'online' && !isApplyingRemoteSync) {
+                        pushStateToOnlineRoom();
                     }
                     return;
                 }
@@ -3359,18 +3327,15 @@
 
                     let v = vals[p.type] || 100;
 
-                    // Bonificación posicional en Reckless Pawnage para peones avanzados listos para capturar y ascender
                     if (activeVariant === 'reckless' && p.type === 'p') {
                         const advance = p.color === 'w' ? (6 - r) : (r - 1);
                         v += advance * 28;
                     }
 
-                    // En Shapeshifter, controlar a Morphic vale material activo adicional
                     if (activeVariant === 'shapeshifter' && p.isMorphic && p.color !== 'n') {
                         v = 480;
                     }
 
-                    // En Mafia Chess, piezas con escudo o paso fantasma tienen valor táctico extra
                     if (activeVariant === 'mafia') {
                         if (p.shieldTurns > 0) v += 95;
                         if (p.ghostStep) v += 75;
@@ -3382,22 +3347,18 @@
             }
 
             if (stateRef) {
-                // Three Jaques: cada jaque dado acerca a la victoria de 3 jaques
                 if (activeVariant === 'threejaques' && stateRef.checksGiven) {
                     score += (stateRef.checksGiven.w || 0) * 340;
                     score -= (stateRef.checksGiven.b || 0) * 340;
                 }
-                // Crazyhouse: piezas en la reserva de invocación cuentan como potencial de despliegue
                 if (activeVariant === 'crazyhouse' && stateRef.pockets) {
                     (stateRef.pockets.w || []).forEach(t => { score += (vals[t] || 100) * 0.72; });
                     (stateRef.pockets.b || []).forEach(t => { score -= (vals[t] || 100) * 0.72; });
                 }
-                // Mafia Chess: monedas disponibles en la bóveda
                 if (activeVariant === 'mafia' && stateRef.coins) {
                     score += (stateRef.coins.w || 0) * 35;
                     score -= (stateRef.coins.b || 0) * 35;
                 }
-                // Quoridor: muros restantes para frenar al oponente
                 if (activeVariant === 'quoridor' && stateRef.wallsLeft) {
                     score += (stateRef.wallsLeft.w || 0) * 65;
                     score -= (stateRef.wallsLeft.b || 0) * 65;
@@ -3411,7 +3372,6 @@
             if (customState.gameOver || gameMode !== 'bot' || customState.turn === humanColor) return;
             const botCol = customState.turn;
 
-            // Mafia Bot: usar habilidades tácticas del Mercado Negro
             if (activeVariant === 'mafia' && customState.coins[botCol] >= 2) {
                 if (customState.coins[botCol] >= 2 && customState.coins[humanColor] >= 2 && Math.random() < 0.3) {
                     executeMafiaExtortion();
@@ -3502,7 +3462,6 @@
                     cell.className = `relative w-full h-full aspect-square flex items-center justify-center cursor-pointer overflow-hidden ${isLight ? 'sq-light' : 'sq-dark'}`;
                     cell.onclick = () => handleSquareClick(r, c);
 
-                    // Coordenadas del tablero en el borde izquierdo e inferior
                     const isBottomVisualRow = r === rows[rows.length - 1];
                     const isLeftVisualCol = c === cols[0];
                     if (isLeftVisualCol) {
@@ -3518,7 +3477,6 @@
                         cell.appendChild(fileCoord);
                     }
 
-                    // Niebla de guerra en Fog Chess
                     if (visibleSet && !visibleSet.has(sqName) && !customState.gameOver) {
                         const fogOverlay = document.createElement('div');
                         fogOverlay.className = 'absolute inset-0 bg-slate-900/90 backdrop-blur-xs z-30 flex items-center justify-center text-slate-500/40 text-xs';
@@ -3528,14 +3486,12 @@
                         continue;
                     }
 
-                    // Resaltar última jugada
                     if (customState.lastMove && (customState.lastMove.fromSq === sqName || customState.lastMove.toSq === sqName)) {
                         const lm = document.createElement('div');
                         lm.className = 'absolute inset-0 bg-yellow-300/30 pointer-events-none';
                         cell.appendChild(lm);
                     }
 
-                    // Resaltar casilla seleccionada
                     if (selectedSquare && selectedSquare.r === r && selectedSquare.c === c) {
                         const sel = document.createElement('div');
                         sel.className = 'absolute inset-0 ring-4 ring-inset ring-amber-400 bg-amber-300/30 pointer-events-none';
@@ -3544,7 +3500,6 @@
 
                     const piece = customState.board[r][c];
                     if (piece) {
-                        // Alerta de jaque
                         if (piece.type === 'k' && ((piece.color === 'w' && wInCheck) || (piece.color === 'b' && bInCheck))) {
                             cell.classList.add('king-check-pulse');
                         }
@@ -3570,82 +3525,62 @@
                             const shieldBadge = document.createElement('span');
                             shieldBadge.className = 'absolute -top-1 -right-1 text-[11px] z-20 drop-shadow';
                             shieldBadge.textContent = '🛡️';
-                            wrap.appendChild(shieldBadge);
+                            cell.appendChild(shieldBadge);
                         }
                         if (piece.ghostStep) {
-                            const ghostBadge = document.createElement('span');
-                            ghostBadge.className = 'absolute -bottom-1 -left-1 text-[11px] z-20 drop-shadow';
-                            ghostBadge.textContent = '👻';
-                            wrap.appendChild(ghostBadge);
+                            const gBadge = document.createElement('span');
+                            gBadge.className = 'absolute -top-1 -left-1 text-[11px] z-20 drop-shadow';
+                            gBadge.textContent = '👻';
+                            cell.appendChild(gBadge);
                         }
                         if (piece.sabotageTurns > 0) {
-                            const sabBadge = document.createElement('span');
-                            sabBadge.className = 'absolute -top-1 -left-1 text-xs z-20 drop-shadow';
-                            sabBadge.textContent = '🕸️';
-                            wrap.appendChild(sabBadge);
+                            const sBadge = document.createElement('span');
+                            sBadge.className = 'absolute -bottom-0.5 -right-0.5 text-[11px] z-20 drop-shadow';
+                            sBadge.textContent = '🕸️';
+                            cell.appendChild(sBadge);
                         }
 
-                        if (piece.hiddenMystery && piece.color !== (gameMode === 'online' ? (onlineMyColor || 'w') : (gameMode === 'bot' ? humanColor : customState.turn))) {
-                            wrap.innerHTML = `<div class="w-8 h-8 rounded-full bg-teal-900 text-teal-100 border-2 border-teal-300 flex items-center justify-center font-display font-bold text-sm shadow">?</div>`;
-                        } else {
-                            const renderType = piece.isMorphic ? (customState.morphicCurrentForm || 'morphic') : piece.type;
-                            wrap.insertAdjacentHTML('afterbegin', getPieceSVG(renderType, piece.color));
-                            if (piece.isMorphic) {
-                                const morphBadge = document.createElement('span');
-                                morphBadge.className = 'absolute -top-1 -left-1 text-[11px] bg-zinc-900 text-white rounded-full w-4 h-4 flex items-center justify-center shadow z-20';
-                                morphBadge.textContent = '☯';
-                                wrap.appendChild(morphBadge);
-                            }
-                        }
-
-                        // Insignia de veto en Delusional Chess
                         if (activeVariant === 'delusional' && customState.bannedIds.includes(piece.id)) {
                             const ban = document.createElement('span');
-                            ban.className = 'absolute -top-1 -left-1 text-xs z-20';
+                            ban.className = 'absolute inset-0 flex items-center justify-center text-2xl z-20 pointer-events-none drop-shadow';
                             ban.textContent = '🚫';
-                            wrap.appendChild(ban);
-                        }
-                        // Insignia de bomba propia en Trojan Chess
-                        const myBombColor = gameMode === 'online' ? onlineMyColor : (gameMode === 'bot' ? humanColor : null);
-                        if (activeVariant === 'trojan' && myBombColor && customState.trojanBombId[myBombColor] === piece.id) {
-                            const bomb = document.createElement('span');
-                            bomb.className = 'absolute -bottom-1 -right-1 text-xs z-20';
-                            bomb.textContent = '💣';
-                            wrap.appendChild(bomb);
+                            cell.appendChild(ban);
                         }
 
-                        // Insignia de turno obligatorio en Lovestruck Chess
-                        if (activeVariant === 'lovestruck' && customState.lovePendingPartnerId === piece.id) {
-                            const heart = document.createElement('span');
-                            heart.className = 'absolute -top-1.5 -right-1.5 text-sm z-20 animate-bounce';
-                            heart.textContent = '💖';
-                            wrap.appendChild(heart);
+                        if (activeVariant === 'mysterious' && piece.hiddenMystery && piece.color !== myViewerCol && !customState.gameOver) {
+                            wrap.innerHTML = `<div class="w-full h-full rounded-full ${piece.color === 'w' ? 'bg-amber-100 text-stone-900 border-amber-700' : 'bg-stone-900 text-amber-200 border-amber-400'} border-2 flex items-center justify-center font-display font-bold text-lg shadow">?</div>`;
+                        } else if (piece.isMorphic) {
+                            const formToDraw = customState.morphicCurrentForm && customState.morphicCurrentForm !== 'morphic'
+                                ? customState.morphicCurrentForm
+                                : 'morphic';
+                            wrap.innerHTML = getPieceSVG(formToDraw, piece.color);
+                            wrap.classList.add('ring-2', 'ring-zinc-400', 'rounded-full');
+                        } else {
+                            wrap.innerHTML = getPieceSVG(piece.type, piece.color);
                         }
-
                         cell.appendChild(wrap);
                     }
 
-                    // Puntos de movimiento legal (amplios y cómodos de pulsar)
-                    const legalTarget = legalTargetsForSelected.find(m => m.toR === r && m.toC === c);
-                    if (legalTarget) {
+                    const isTarget = legalTargetsForSelected.some(m => m.toR === r && m.toC === c);
+                    if (isTarget) {
                         const dot = document.createElement('div');
                         dot.className = piece
-                            ? 'absolute inset-1 rounded-full border-4 border-emerald-500/90 bg-emerald-400/15 z-20 pointer-events-none'
-                            : 'w-4 h-4 sm:w-5 sm:h-5 rounded-full bg-emerald-600/85 ring-2 ring-white/80 z-20 pointer-events-none shadow-md';
+                            ? 'absolute inset-1 rounded-full border-4 border-amber-400/90 pointer-events-none z-20'
+                            : 'w-3.5 h-3.5 rounded-full bg-black/30 pointer-events-none z-20';
                         cell.appendChild(dot);
                     }
 
                     // Muros de Quoridor
-                    if (activeVariant === 'quoridor') {
+                    if (activeVariant === 'quoridor' && customState.walls.length > 0) {
                         customState.walls.forEach(w => {
                             if (w.dir === 'h' && w.r === r && (w.c === c || w.c + 1 === c)) {
                                 const wallEl = document.createElement('div');
-                                wallEl.className = 'absolute bottom-0 left-0 right-0 h-2 bg-orange-500 border border-orange-950 z-30 pointer-events-none';
+                                wallEl.className = 'absolute bottom-0 left-0 right-0 h-2 bg-orange-600 border border-amber-200 z-30 shadow';
                                 cell.appendChild(wallEl);
                             }
                             if (w.dir === 'v' && w.c === c && (w.r === r || w.r + 1 === r)) {
                                 const wallEl = document.createElement('div');
-                                wallEl.className = 'absolute top-0 bottom-0 right-0 w-2 bg-orange-500 border border-orange-950 z-30 pointer-events-none';
+                                wallEl.className = 'absolute right-0 top-0 bottom-0 w-2 bg-orange-600 border border-amber-200 z-30 shadow';
                                 cell.appendChild(wallEl);
                             }
                         });
@@ -3655,322 +3590,298 @@
                 }
             }
 
-            renderLovestruckRopesOverlay();
+            renderLovestruckRopesSVG();
         }
 
-        function renderLovestruckRopesOverlay() {
+        function renderLovestruckRopesSVG() {
             const svg = document.getElementById('lovestruck-ropes-svg');
             if (!svg) return;
             svg.innerHTML = '';
-            if (activeVariant !== 'lovestruck') return;
+            if (activeVariant !== 'lovestruck' || !customState) return;
 
-            ['w', 'b'].forEach(col => {
-                (customState.lovePairs[col] || []).forEach(pair => {
-                    const p1 = findPieceById(customState.board, pair[0]);
-                    const p2 = findPieceById(customState.board, pair[1]);
-                    if (!p1 || !p2) return;
+            const toXY = (r, c) => {
+                const vr = boardFlipped ? 7 - r : r;
+                const vc = boardFlipped ? 7 - c : c;
+                return { x: vc * 100 + 50, y: vr * 100 + 50 };
+            };
 
-                    const r1 = boardFlipped ? 7 - p1.r : p1.r;
-                    const c1 = boardFlipped ? 7 - p1.c : p1.c;
-                    const r2 = boardFlipped ? 7 - p2.r : p2.r;
-                    const c2 = boardFlipped ? 7 - p2.c : p2.c;
+            const drawPair = (pair, strokeCol) => {
+                const a = findPieceById(customState.board, pair[0]);
+                const b = findPieceById(customState.board, pair[1]);
+                if (!a || !b) return;
+                const p1 = toXY(a.r, a.c);
+                const p2 = toXY(b.r, b.c);
+                svg.innerHTML += `
+                    <line x1="${p1.x}" y1="${p1.y}" x2="${p2.x}" y2="${p2.y}" stroke="${strokeCol}" stroke-width="6" stroke-dasharray="10 6" stroke-linecap="round" opacity="0.88"/>
+                    <circle cx="${p1.x}" cy="${p1.y}" r="9" fill="${strokeCol}"/>
+                    <circle cx="${p2.x}" cy="${p2.y}" r="9" fill="${strokeCol}"/>
+                `;
+            };
 
-                    const x1 = c1 * 100 + 50, y1 = r1 * 100 + 50;
-                    const x2 = c2 * 100 + 50, y2 = r2 * 100 + 50;
+            const viewerCol = gameMode === 'online'
+                ? onlineMyColor
+                : (gameMode === 'bot' ? humanColor : customState.turn);
 
-                    const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
-                    line.setAttribute('x1', x1);
-                    line.setAttribute('y1', y1);
-                    line.setAttribute('x2', x2);
-                    line.setAttribute('y2', y2);
-                    line.setAttribute('stroke', col === 'w' ? '#f43f5e' : '#be123c');
-                    line.setAttribute('stroke-width', '7');
-                    line.setAttribute('stroke-dasharray', '14 8');
-                    line.setAttribute('stroke-linecap', 'round');
-                    line.setAttribute('opacity', '0.85');
-                    svg.appendChild(line);
-                });
-            });
+            if (customState.gameOver) {
+                (customState.lovePairs.w || []).forEach(p => drawPair(p, '#f43f5e'));
+                (customState.lovePairs.b || []).forEach(p => drawPair(p, '#db2777'));
+                return;
+            }
+
+            if (viewerCol === 'w') {
+                (customState.lovePairs.w || []).forEach(p => drawPair(p, '#f43f5e'));
+            } else if (viewerCol === 'b') {
+                (customState.lovePairs.b || []).forEach(p => drawPair(p, '#db2777'));
+            }
         }
 
         // =========================================================================
-        // 14. COACH IA POST-PARTIDA Y LÍNEA DE TIEMPO
+        // 14. ANÁLISIS DEL COACH IA POST-PARTIDA Y LÍNEA DE TIEMPO
         // =========================================================================
         function getMoveClassificationMeta(tag) {
-            const meta = {
+            const metas = {
                 brilliant: {
-                    label: 'Brillante (!!)',
-                    colorClass: 'bg-cyan-50 border-cyan-400 text-cyan-950',
-                    svg: `<svg viewBox="0 0 36 36" class="w-full h-full"><circle cx="18" cy="18" r="16" fill="#0891b2"/><circle cx="18" cy="18" r="13.5" fill="none" stroke="#a5f3fc" stroke-width="1.4"/><text x="18" y="23.5" text-anchor="middle" fill="#ffffff" font-family="Inter,sans-serif" font-weight="900" font-size="15">!!</text></svg>`
+                    label: 'Brillante',
+                    colorClass: 'bg-cyan-50 border-cyan-300 text-cyan-950',
+                    svg: `<svg viewBox="0 0 36 36" class="w-full h-full"><circle cx="18" cy="18" r="16" fill="#0891b2"/><text x="18" y="24" text-anchor="middle" fill="#ffffff" font-family="Inter,sans-serif" font-weight="800" font-size="16">!!</text></svg>`
                 },
                 great: {
-                    label: 'Gran Jugada (!)',
-                    colorClass: 'bg-blue-50 border-blue-400 text-blue-950',
-                    svg: `<svg viewBox="0 0 36 36" class="w-full h-full"><circle cx="18" cy="18" r="16" fill="#2563eb"/><path d="M18 7l2.2 4.5 5 .7-3.6 3.5.9 5-4.5-2.3-4.5 2.3.9-5-3.6-3.5 5-.7z" fill="#dbeafe" opacity="0.3"/><text x="18" y="24" text-anchor="middle" fill="#ffffff" font-family="Inter,sans-serif" font-weight="900" font-size="17">!</text></svg>`
+                    label: 'Excelente',
+                    colorClass: 'bg-emerald-50 border-emerald-300 text-emerald-950',
+                    svg: `<svg viewBox="0 0 36 36" class="w-full h-full"><circle cx="18" cy="18" r="16" fill="#059669"/><text x="18" y="24" text-anchor="middle" fill="#ffffff" font-family="Inter,sans-serif" font-weight="800" font-size="18">!</text></svg>`
                 },
                 good: {
-                    label: 'Buena Jugada (✓)',
-                    colorClass: 'bg-emerald-50 border-emerald-400 text-emerald-950',
-                    svg: `<svg viewBox="0 0 36 36" class="w-full h-full"><circle cx="18" cy="18" r="16" fill="#16a34a"/><path d="M11.5 18.5l4.3 4.3 8.8-9.2" fill="none" stroke="#ffffff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`
+                    label: 'Buena',
+                    colorClass: 'bg-sky-50 border-sky-200 text-sky-950',
+                    svg: `<svg viewBox="0 0 36 36" class="w-full h-full"><circle cx="18" cy="18" r="16" fill="#0284c7"/><path d="M11 19l4.5 4.5L25 13" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`
                 },
                 mistake: {
-                    label: 'Error (?)',
-                    colorClass: 'bg-amber-50 border-amber-400 text-amber-950',
-                    svg: `<svg viewBox="0 0 36 36" class="w-full h-full"><circle cx="18" cy="18" r="16" fill="#d97706"/><text x="18" y="24" text-anchor="middle" fill="#ffffff" font-family="Inter,sans-serif" font-weight="900" font-size="17">?</text></svg>`
+                    label: 'Imprecisión / Error',
+                    colorClass: 'bg-amber-50 border-amber-300 text-amber-950',
+                    svg: `<svg viewBox="0 0 36 36" class="w-full h-full"><circle cx="18" cy="18" r="16" fill="#d97706"/><text x="18" y="24" text-anchor="middle" fill="#ffffff" font-family="Inter,sans-serif" font-weight="800" font-size="19">?</text></svg>`
                 },
                 blunder: {
-                    label: 'Error Grave (??)',
-                    colorClass: 'bg-red-50 border-red-400 text-red-950',
-                    svg: `<svg viewBox="0 0 36 36" class="w-full h-full"><circle cx="18" cy="18" r="16" fill="#dc2626"/><text x="18" y="23.5" text-anchor="middle" fill="#ffffff" font-family="Inter,sans-serif" font-weight="900" font-size="14.5">??</text></svg>`
-                },
-                normal: {
-                    label: 'Jugada Sólida',
-                    colorClass: 'bg-stone-100 border-stone-300 text-stone-900',
-                    svg: `<svg viewBox="0 0 36 36" class="w-full h-full"><circle cx="18" cy="18" r="16" fill="#57534e"/><circle cx="18" cy="18" r="5" fill="#f5f5f4"/></svg>`
+                    label: 'Error Grave',
+                    colorClass: 'bg-rose-50 border-rose-300 text-rose-950',
+                    svg: `<svg viewBox="0 0 36 36" class="w-full h-full"><circle cx="18" cy="18" r="16" fill="#dc2626"/><text x="18" y="24" text-anchor="middle" fill="#ffffff" font-family="Inter,sans-serif" font-weight="800" font-size="16">??</text></svg>`
                 }
             };
-            return meta[tag] || meta.normal;
+            return metas[tag] || metas.good;
         }
 
-        function formatEvalPawns(score) {
-            if (Math.abs(score) >= 15000) return score > 0 ? '+M' : '-M';
-            const pawns = (score / 100).toFixed(1);
-            return score > 0 ? `+${pawns}` : `${pawns}`;
+        function detectSacrificeOnMove(boardBefore, boardAfter, fromSq, toSq, moverColor) {
+            if (!boardBefore || !boardAfter || !toSq || fromSq === 'DROP') return null;
+            const vals = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 100 };
+            const pos = parseSquareName(toSq);
+            const movedPiece = boardAfter[pos.r]?.[pos.c];
+            if (!movedPiece || movedPiece.color !== moverColor) return null;
+            const enemy = moverColor === 'w' ? 'b' : 'w';
+            if (isSquareAttackedBy(boardAfter, pos.r, pos.c, enemy)) {
+                return { pieceType: movedPiece.type, value: vals[movedPiece.type] || 1 };
+            }
+            return null;
         }
 
-        function buildMoveCoachExplanation(tag, san, moverColor, meta, evalBefore, evalAfter) {
-            const sideName = moverColor === 'w' ? 'Blancas' : 'Negras';
-            const oppName = moverColor === 'w' ? 'Negras' : 'Blancas';
-            const beforeStr = formatEvalPawns(evalBefore);
-            const afterStr = formatEvalPawns(evalAfter);
+        function classifyAndExplainMove(san, fromSq, toSq, moverColor, meta) {
+            const evalBefore = meta.prevEval ?? 0;
+            const evalAfter = meta.evalAfter ?? 0;
+            const deltaForMover = moverColor === 'w' ? (evalAfter - evalBefore) : (evalBefore - evalAfter);
             const vCtx = meta.variantCtx || {};
-            const vId = vCtx.variantId || activeVariant;
-            const variantObj = VARIANTS.find(x => x.id === vId);
-            const variantLabel = variantObj ? variantObj.name : 'Ajedrez Clásico';
-            const pieceNames = { p: 'Peón', n: 'Caballo', b: 'Alfil', r: 'Torre', q: 'Dama', k: 'Rey', morphic: 'Morphic' };
+            const pieceLabelMap = { p: 'Peón', n: 'Caballo', b: 'Alfil', r: 'Torre', q: 'Dama', k: 'Rey' };
 
-            const beforeCtx = vCtx.wasInCheckBefore
-                ? `En ${variantLabel}, ${sideName} partía con su Rey en jaque (eval ${beforeStr})`
-                : `En ${variantLabel}, la posición previa marcaba ${beforeStr}`;
-
-            let modeGoalNote = '';
-            if (vId === 'quoridor') {
-                if (vCtx.quoridorGoalReached) {
-                    modeGoalNote = `Objetivo cumplido: el peón cruzó hasta la fila meta opuesta para ganar la carrera.`;
-                } else if (vCtx.isQuoridorWall) {
-                    modeGoalNote = `Se levantó un muro táctico para desviar la ruta del peón rival (quedan ${vCtx.wallsRemaining} muros).`;
-                } else if (typeof vCtx.quoridorDistToGoal === 'number') {
-                    modeGoalNote = `En Quoridor se busca llegar primero al borde opuesto: este avance deja al peón a ${vCtx.quoridorDistToGoal} casilla(s) de la meta.`;
-                }
-            } else if (vId === 'threejaques') {
-                const count = vCtx.checksCountAfter || 0;
-                modeGoalNote = meta.isCheck
-                    ? `En Three Jaques se gana al sumar 3 jaques: ${sideName} alcanza ${count}/3 jaques.`
-                    : `En Three Jaques se prioriza abrir líneas de jaque directo al Rey rival (${count}/3 acumulados).`;
-            } else if (vId === 'atomic') {
-                modeGoalNote = meta.wasCapture
-                    ? `En Atomic Chess toda captura detona en 3×3: la explosión desintegró ${vCtx.atomicBlastCount || 1} pieza(s) en el radio cercano.`
-                    : `En Atomic Chess se busca abrir brechas cerca del Rey enemigo para preparar una captura explosiva 3×3.`;
-            } else if (vId === 'reckless') {
-                modeGoalNote = vCtx.recklessAscendedTo
-                    ? `En Reckless Pawnage los peones ascienden al capturar: la pieza evolucionó a ${pieceNames[vCtx.recklessAscendedTo] || 'rango superior'}.`
-                    : `En Reckless Pawnage conviene activar peones con opciones de captura para escalar hasta Dama.`;
-            } else if (vId === 'lovestruck') {
-                if (vCtx.lovestruckPartnerCaptured) {
-                    modeGoalNote = `En Lovestruck Chess las parejas comparten destino: al capturar la pieza enlazada, su compañera también cayó al instante.`;
-                } else if (vCtx.lovestruckBonusTurn) {
-                    modeGoalNote = `Se activó el turno extra obligatorio con la pieza vinculada para coordinar un ataque doble.`;
-                } else {
-                    modeGoalNote = `En Lovestruck Chess cada movimiento debe cuidar tanto a la pieza jugada como a su pareja enlazada.`;
-                }
-            } else if (vId === 'crazyhouse') {
-                modeGoalNote = vCtx.isDrop
-                    ? `En Crazyhouse las piezas capturadas se reinvocan: se desplegó ${pieceNames[vCtx.dropType] || 'una pieza'} desde la reserva.`
-                    : `En Crazyhouse capturar piezas alimenta la reserva para lanzar ataques de invocación directos.`;
-            } else if (vId === 'fog') {
-                modeGoalNote = vCtx.fogKingCaptured
-                    ? `En Fog Chess no hay jaque y se gana capturando al Rey oculto: golpe decisivo en la niebla.`
-                    : `En Fog Chess se busca expandir la visión en la bruma y localizar al Rey enemigo sin delatar el propio.`;
-            } else if (vId === 'shapeshifter') {
-                modeGoalNote = vCtx.morphicTurnUsed
-                    ? `Se aprovechó el turno de control sobre Morphic como ${pieceNames[vCtx.morphicFormUsed] || 'figura heredada'}${vCtx.morphicKeptByCheck ? ', reteniendo su lealtad gracias al jaque' : ''}.`
-                    : `En Shapeshifter Chess conviene disputar el control de Morphic para infiltrar habilidades en campo rival.`;
-            } else if (vId === 'mafia') {
-                modeGoalNote = `En Mafia Chess se combinan capturas para sumar monedas (+2🪙) con ventajas clandestinas del Mercado Negro.`;
-            } else if (vId === 'trojan') {
-                modeGoalNote = `En Trojan Chess se busca dar jaque mate sin caer en la trampa de capturar la pieza con Bomba Oculta.`;
-            } else if (vId === 'delusional') {
-                modeGoalNote = `En Delusional Chess hay que anticipar la rotación de piezas vetadas cada 3 turnos para no quedar sin defensa.`;
-            } else if (vId === 'mysterious') {
-                modeGoalNote = `En Mysterious Chess las capturas y sondeos revelan la identidad real de las piezas encubiertas.`;
-            } else if (vId === 'lucky') {
-                modeGoalNote = `En Lucky Chess cada captura se decide en duelo de dados, por lo que conviene atacar con respaldo sólido.`;
+            if (meta.isCheckmate) {
+                return {
+                    tag: 'brilliant',
+                    explanation: `¡Remate magistral! ${san} decreta la victoria definitiva y cierra el duelo con precisión total.`
+                };
             }
-
-            const actionCtx = meta.isCheckmate
-                ? `con ${san} se cerró la condición de victoria definitiva`
-                : meta.sacInfo
-                    ? `con ${san} se sacrificó material en una casilla amenazada`
-                    : meta.wasCapture
-                        ? `con ${san} se eliminó material enemigo`
-                        : meta.isCheck
-                            ? `con ${san} se presionó directamente al Rey de ${oppName}`
-                            : `con ${san} se maniobró hacia el plan del modo`;
-
-            if (tag === 'brilliant') {
-                return `${beforeCtx}; ${actionCtx} y obligó a ${oppName} a ceder ventaja decisiva (${afterStr}). ${modeGoalNote}`;
+            if (vCtx.variantId === 'atomic' && vCtx.atomicBlastCount >= 3) {
+                return {
+                    tag: deltaForMover >= -150 ? 'brilliant' : 'mistake',
+                    explanation: `Explosión atómica 3×3 en ${toSq} que desintegra ${vCtx.atomicBlastCount} piezas alrededor.`
+                };
             }
-            if (tag === 'great') {
-                return `${beforeCtx}; ${actionCtx}, inclinando claramente la partida a favor de ${sideName} (${afterStr}). ${modeGoalNote}`;
+            if (vCtx.variantId === 'reckless' && vCtx.recklessAscendedTo) {
+                return {
+                    tag: 'great',
+                    explanation: `Ascenso carmesí en combate: tu peón captura y evoluciona inmediatamente a ${pieceLabelMap[vCtx.recklessAscendedTo] || 'pieza mayor'}.`
+                };
             }
-            if (tag === 'blunder') {
-                return `${beforeCtx}; sin embargo, ${actionCtx} y permitió que ${oppName} explotara las reglas del modo (eval cae a ${afterStr}). ${modeGoalNote}`;
+            if (vCtx.variantId === 'lovestruck' && vCtx.lovestruckPartnerCaptured) {
+                return {
+                    tag: 'brilliant',
+                    explanation: `¡Golpe doble romántico! Capturaste una pieza enlazada y su pareja vinculada cayó al mismo instante.`
+                };
             }
-            if (tag === 'mistake') {
-                return `${beforeCtx}; aunque ${actionCtx}, existía una jugada más acorde al objetivo de ${variantLabel} (${afterStr}). ${modeGoalNote}`;
+            if (vCtx.variantId === 'threejaques' && meta.isCheck) {
+                return {
+                    tag: 'great',
+                    explanation: `Jaque clave (${vCtx.checksCountAfter || 1}/3) hacia el Rey rival en la carrera de Three Jaques.`
+                };
             }
-            if (tag === 'good') {
-                return `${beforeCtx}; ${actionCtx}, consolidando el plan en ${variantLabel} (${afterStr}). ${modeGoalNote}`;
+            if (vCtx.variantId === 'crazyhouse' && vCtx.isDrop) {
+                return {
+                    tag: deltaForMover >= 150 ? 'great' : 'good',
+                    explanation: `Invocación esmeralda de ${pieceLabelMap[vCtx.dropType] || 'pieza'} en ${toSq} para presionar al rival.`
+                };
             }
-            return `${beforeCtx}; ${actionCtx}, manteniendo el equilibrio (${afterStr}). ${modeGoalNote}`;
+            if (vCtx.variantId === 'quoridor' && vCtx.isQuoridorWall) {
+                return {
+                    tag: 'good',
+                    explanation: `Muro táctico levantado en ${toSq} para alargar el recorrido del peón enemigo (te quedan ${vCtx.wallsRemaining}).`
+                };
+            }
+            if (meta.sacInfo && deltaForMover >= 250) {
+                return {
+                    tag: 'brilliant',
+                    explanation: `¡Sacrificio táctico en ${toSq}! Dejas expuesto tu ${pieceLabelMap[meta.sacInfo.pieceType] || 'pieza'} obteniendo una ventaja decisiva.`
+                };
+            }
+            if (deltaForMover >= 240) {
+                return {
+                    tag: 'great',
+                    explanation: `Jugada muy precisa (${san}) que incrementa notablemente tu ventaja posicional y material.`
+                };
+            }
+            if (deltaForMover <= -380) {
+                return {
+                    tag: 'blunder',
+                    explanation: `Error grave: ${san} concede una ventaja crítica al oponente. Revisa las amenazas activas sobre tus piezas.`
+                };
+            }
+            if (deltaForMover <= -150) {
+                return {
+                    tag: 'mistake',
+                    explanation: `Imprecisión táctica: ${san} pierde algo de iniciativa o material frente a alternativas más sólidas.`
+                };
+            }
+            if (meta.isCheck) {
+                return {
+                    tag: 'great',
+                    explanation: `Jaque directo con ${san} que obliga al Rey rival a reaccionar y mantiene la iniciativa.`
+                };
+            }
+            return {
+                tag: 'good',
+                explanation: meta.wasCapture
+                    ? `Buena captura en ${toSq} manteniendo la armonía y estructura de tu ejército.`
+                    : `Desarrollo sólido con ${san}, mejorando el control de casillas clave en ${toSq}.`
+            };
         }
 
-        function detectSacrificeOnMove(boardBefore, boardAfter, fromSq, toSq, color) {
-            if (fromSq === 'DROP') return false;
-            const { r: tr, c: tc } = parseSquareName(toSq);
-            const moved = boardAfter[tr][tc];
-            if (!moved || moved.type === 'p') return false;
-            const enemy = color === 'w' ? 'b' : 'w';
-            return isSquareAttackedBy(boardAfter, tr, tc, enemy);
-        }
-
-        function recordTimelineSnapshot(san, fromSq, toSq, boardSnap, nextTurn, evalScore, meta) {
-            let tag = 'normal';
-            const moverColor = meta.moverColorExplicit || (nextTurn === 'b' ? 'w' : 'b');
-            const evalBefore = meta.prevEval !== undefined ? meta.prevEval : evalScore;
-
-            if (meta.prevEval !== undefined) {
-                const swing = meta.isCheckmate ? 999 : (moverColor === 'w' ? (evalScore - evalBefore) : (evalBefore - evalScore));
-                if (meta.sacInfo && swing >= 110) tag = 'brilliant';
-                else if (swing >= 170 || meta.isCheckmate) tag = 'great';
-                else if (swing <= -250) tag = 'blunder';
-                else if (swing <= -120) tag = 'mistake';
-                else if (swing >= 45 || meta.isCheck || meta.wasCapture) tag = 'good';
-            }
-
-            const variantObj = VARIANTS.find(x => x.id === activeVariant);
-            const explanation = meta.prevEval === undefined
-                ? `Posición inicial de ${variantObj ? variantObj.name : 'Ajedrez Clásico'}: ${variantObj ? variantObj.desc : ''}`
-                : buildMoveCoachExplanation(tag, san, moverColor, meta, evalBefore, evalScore);
+        function recordTimelineSnapshot(san, fromSq, toSq, boardSnapshot, nextTurn, evalAfter, meta = {}) {
+            if (!customState || !customState.timeline) return;
+            const moverColor = meta.moverColorExplicit || (nextTurn === 'w' ? 'b' : 'w');
+            const isStart = customState.timeline.length === 0;
+            const analysis = isStart
+                ? { tag: 'good', explanation: 'Posición inicial de la partida.' }
+                : classifyAndExplainMove(san, fromSq, toSq, moverColor, { ...meta, evalAfter });
 
             customState.timeline.push({
                 san,
                 fromSq,
                 toSq,
+                board: cloneBoard(boardSnapshot),
+                turn: nextTurn,
                 moverColor,
-                boardSnap: cloneBoard(boardSnap),
-                evalScore,
-                tag,
-                explanation,
-                isCheck: meta.isCheck,
-                isCheckmate: meta.isCheckmate
+                evalScore: evalAfter,
+                tag: analysis.tag,
+                explanation: analysis.explanation
             });
             reviewTimelineIndex = customState.timeline.length - 1;
         }
 
-        function stepReviewTimeline(targetIdx) {
+        function stepReviewTimeline(idx) {
             if (!customState || !customState.timeline || customState.timeline.length === 0) return;
-            const maxIdx = customState.timeline.length - 1;
-            const clamped = Math.max(0, Math.min(maxIdx, targetIdx));
+            const clamped = Math.max(0, Math.min(customState.timeline.length - 1, idx));
             reviewTimelineIndex = clamped;
-
             const snap = customState.timeline[clamped];
-            if (snap && snap.boardSnap) {
-                customState.board = cloneBoard(snap.boardSnap);
-                customState.lastMove = (snap.fromSq && snap.toSq && snap.fromSq !== 'DROP')
-                    ? { fromSq: snap.fromSq, toSq: snap.toSq }
-                    : null;
-            }
 
-            const clsMeta = getMoveClassificationMeta(snap.tag);
-
-            const replayBar = document.getElementById('postgame-replay-bar');
-            if (replayBar) replayBar.classList.remove('hidden');
+            const savedBoard = customState.board;
+            const savedLast = customState.lastMove;
+            customState.board = cloneBoard(snap.board);
+            customState.lastMove = snap.fromSq && snap.toSq ? { fromSq: snap.fromSq, toSq: snap.toSq } : null;
+            renderBoard();
+            customState.board = savedBoard;
+            customState.lastMove = savedLast;
 
             const badge = document.getElementById('replay-step-badge');
-            if (badge) badge.textContent = `Jugada ${clamped} / ${maxIdx}`;
+            const counter = document.getElementById('modal-replay-counter');
+            const label = `Jugada ${clamped} / ${customState.timeline.length - 1}`;
+            if (badge) badge.textContent = label;
+            if (counter) counter.textContent = label;
 
-            const modalCounter = document.getElementById('modal-replay-counter');
-            if (modalCounter) modalCounter.textContent = `Jugada ${clamped}/${maxIdx}`;
-
+            const meta = getMoveClassificationMeta(snap.tag);
             const iconBox = document.getElementById('replay-coach-icon');
             const titleEl = document.getElementById('replay-coach-title');
             const reasonEl = document.getElementById('replay-coach-reason');
-            if (iconBox && titleEl && reasonEl) {
-                iconBox.innerHTML = clsMeta.svg;
-                titleEl.textContent = clamped === 0
-                    ? 'Posición Inicial'
-                    : `#${clamped} ${snap.san} — ${clsMeta.label}`;
-                reasonEl.textContent = snap.explanation || '';
-            }
-
-            document.getElementById('status-message').textContent = clamped === 0
-                ? '📍 Posición inicial de la partida.'
-                : `🔍 Revisión [${clamped}/${maxIdx}]: ${snap.san} (${clsMeta.label})`;
-
-            renderBoard();
+            if (iconBox) iconBox.innerHTML = meta.svg;
+            if (titleEl) titleEl.textContent = clamped === 0 ? 'Posición Inicial' : `#${clamped} ${snap.san} — ${meta.label}`;
+            if (reasonEl) reasonEl.textContent = snap.explanation;
         }
 
         function openGameOverModal(winnerColor, reasonText) {
+            if (endGameModalTimeout) {
+                clearTimeout(endGameModalTimeout);
+                endGameModalTimeout = null;
+            }
+            hasOpenedGameOverForCurrentMatch = true;
             closeAllBlockingModalsForEndgame();
-            const modal = document.getElementById('game-over-modal');
-            const modalCard = document.getElementById('game-over-modal-card');
-            const maxIdx = Math.max(0, customState.timeline.length - 1);
-            reviewTimelineIndex = maxIdx;
-
             const replayBar = document.getElementById('postgame-replay-bar');
             if (replayBar) replayBar.classList.remove('hidden');
-            const badge = document.getElementById('replay-step-badge');
-            if (badge) badge.textContent = `Jugada ${reviewTimelineIndex} / ${maxIdx}`;
 
+            const modal = document.getElementById('game-over-modal');
+            const modalCard = document.getElementById('game-over-modal-card');
+            const emblem = document.getElementById('gameover-emblem');
+            const title = document.getElementById('gameover-title');
+            const reason = document.getElementById('gameover-reason');
             const outcome = evaluateViewerOutcome(winnerColor);
-            const emblemEl = document.getElementById('gameover-emblem');
-            const titleEl = document.getElementById('gameover-title');
 
-            if (modal) {
-                modal.classList.remove('bg-black/85', 'bg-red-950/92');
-                modal.classList.add(outcome.isLoser ? 'bg-red-950/92' : 'bg-black/85');
-            }
             if (modalCard) {
-                modalCard.classList.remove('border-amber-500/40', 'border-red-500', 'bg-red-950/40', 'border-emerald-500/70');
+                modalCard.classList.remove(
+                    'border-amber-500/40', 'border-red-600', 'bg-red-950/90', 'text-white',
+                    'bg-gradient-to-b', 'from-red-950', 'to-zinc-950', 'shadow-red-900/60',
+                    'from-amber-50', 'to-yellow-100', 'border-amber-400', 'text-amber-950'
+                );
+            }
+            if (modal) {
+                modal.classList.remove('bg-black/85', 'bg-red-950/90');
+                modal.classList.add(outcome.isLoser ? 'bg-red-950/90' : 'bg-black/85');
             }
 
-            if (outcome.status === 'draw') {
-                if (modalCard) modalCard.classList.add('border-amber-500/40');
-                emblemEl.textContent = '🤝';
-                emblemEl.className = 'text-6xl sm:text-7xl mb-3';
-                titleEl.textContent = 'Tablas en el Salón';
-                titleEl.className = 'font-display font-extrabold text-3xl sm:text-4xl tracking-wide mb-2';
+            if (winnerColor === 'draw') {
+                emblem.textContent = '⛓️';
+                title.textContent = '¡Tablas por Rey Ahogado!';
+                title.className = 'font-display font-extrabold text-3xl sm:text-4xl tracking-wide mb-2 text-stone-700';
             } else if (outcome.isLoser) {
-                if (modalCard) modalCard.classList.add('border-red-500', 'bg-red-950/40');
-                emblemEl.textContent = '💀';
-                emblemEl.className = 'text-6xl sm:text-7xl mb-3 animate-bounce';
-                titleEl.textContent = 'HAS PERDIDO LA PARTIDA';
-                titleEl.className = 'font-display font-extrabold text-3xl sm:text-4xl tracking-wide mb-2 text-red-500 drop-shadow';
+                emblem.textContent = '💀';
+                title.textContent = 'HAS PERDIDO LA PARTIDA';
+                title.className = 'font-display font-extrabold text-3xl sm:text-4xl tracking-wide mb-2 text-red-400 drop-shadow';
+                if (modalCard) {
+                    modalCard.classList.add('border-red-600', 'bg-gradient-to-b', 'from-red-950', 'to-zinc-950', 'text-white', 'shadow-red-900/60');
+                }
             } else {
-                if (modalCard) modalCard.classList.add('border-emerald-500/70');
-                emblemEl.textContent = winnerColor === 'w' ? '♔' : '♚';
-                emblemEl.className = 'text-6xl sm:text-7xl mb-3 animate-bounce';
-                titleEl.textContent = `¡HAS GANADO! (${winnerColor === 'w' ? 'Blancas' : 'Negras'})`;
-                titleEl.className = 'font-display font-extrabold text-3xl sm:text-4xl tracking-wide mb-2 text-amber-500 drop-shadow';
+                const sideName = winnerColor === 'w' ? 'Blancas' : 'Negras';
+                emblem.textContent = '👑';
+                title.textContent = gameMode === 'local'
+                    ? `¡Victoria de las ${sideName}!`
+                    : `¡HAS GANADO!`;
+                title.className = 'font-display font-extrabold text-3xl sm:text-4xl tracking-wide mb-2 text-amber-800';
+                if (modalCard) {
+                    modalCard.classList.add('border-amber-400', 'bg-gradient-to-b', 'from-amber-50', 'to-yellow-100', 'text-amber-950');
+                }
             }
-            document.getElementById('gameover-reason').textContent = reasonText || customState.endReason || 'Partida finalizada.';
-            const counts = { brilliant: 0, great: 0, good: 0, mistake: 0, blunder: 0 };
-            customState.timeline.forEach(t => { if (counts[t.tag] !== undefined) counts[t.tag]++; });
+            reason.textContent = reasonText || customState.endReason || '';
+            reason.className = `text-sm sm:text-base font-medium ${outcome.isLoser ? 'text-red-100' : 'opacity-90'}`;
 
+            // Contabilizar etiquetas del Coach
+            const counts = { brilliant: 0, great: 0, good: 0, mistake: 0, blunder: 0 };
+            customState.timeline.slice(1).forEach(t => {
+                if (counts[t.tag] !== undefined) counts[t.tag]++;
+            });
             const totalMoves = Math.max(1, customState.timeline.length - 1);
-            const acc = Math.max(45, Math.min(99, Math.round(100 - ((counts.blunder * 14 + counts.mistake * 6) / totalMoves))));
-            document.getElementById('coach-accuracy-badge').textContent = `Precisión: ${acc}%`;
+            const acc = Math.max(35, Math.min(99, Math.round(100 - (counts.mistake * 7 + counts.blunder * 16) / (totalMoves / 3 + 1))));
+            document.getElementById('coach-accuracy-badge').textContent = `Precisión Global: ${acc}%`;
 
             const gridTags = ['brilliant', 'great', 'good', 'mistake', 'blunder'];
             document.getElementById('coach-tags-grid').innerHTML = gridTags.map(tagKey => {
@@ -4006,28 +3917,50 @@
                 }).join('')
                 : '<p class="text-[11px] opacity-70 text-center py-1">No se registraron jugadas en esta partida.</p>';
 
-            modal.classList.remove('hidden');
+            if (modal) {
+                modal.classList.remove('hidden');
+                modal.style.display = 'flex';
+            }
         }
 
         function closeGameOverModal() {
-            document.getElementById('game-over-modal').classList.add('hidden');
+            const modal = document.getElementById('game-over-modal');
+            if (modal) {
+                modal.classList.add('hidden');
+                modal.style.display = 'none';
+            }
         }
 
         // =========================================================================
         // 15. UI, BIBLIOTECA, SIDEBAR Y SELECTORES
         // =========================================================================
-        function toggleVariantsSidebar() {
-            document.getElementById('variants-sidebar').classList.toggle('hidden');
+        function applyVariantTheme(variantObj) {
+            const t = variantObj.theme;
+            const root = document.documentElement.style;
+            root.setProperty('--bg-top', t.bgTop);
+            root.setProperty('--bg-bottom', t.bgBottom);
+            root.setProperty('--text-main', t.textMain);
+            root.setProperty('--accent-primary', t.accentPrimary);
+            root.setProperty('--accent-dark', t.accentDark);
+            root.setProperty('--board-frame', t.boardFrame);
+            root.setProperty('--board-trim', t.boardTrim);
+            root.setProperty('--sq-light', t.sqLight);
+            root.setProperty('--sq-dark', t.sqDark);
+            root.setProperty('--panel-bg', t.panelBg);
+            root.setProperty('--panel-border', t.panelBorder);
         }
 
         function renderVariantsSidebar() {
             const list = document.getElementById('variants-list');
+            if (!list) return;
             list.innerHTML = '';
             VARIANTS.forEach(v => {
-                const isActive = v.id === activeVariant;
+                const isAct = v.id === activeVariant;
                 const btn = document.createElement('button');
                 btn.className = `w-full text-left p-2.5 rounded-2xl border flex items-center gap-2.5 transition ${
-                    isActive ? 'bg-amber-900 text-amber-50 border-amber-700 shadow' : 'bg-white/65 hover:bg-white border-black/10'
+                    isAct
+                        ? 'bg-amber-900 text-amber-50 border-amber-700 shadow-md'
+                        : 'bg-white/75 hover:bg-white text-stone-900 border-black/10'
                 }`;
                 btn.innerHTML = `
                     <div class="w-8 h-8 shrink-0">${getVariantLogoSVG(v.id)}</div>
@@ -4038,171 +3971,55 @@
                 `;
                 btn.onclick = () => {
                     selectVariant(v.id);
-                    document.getElementById('variants-sidebar').classList.add('hidden');
+                    if (window.innerWidth < 1024) toggleVariantsSidebar();
                 };
                 list.appendChild(btn);
             });
         }
 
-        function selectVariant(id) {
-            activeVariant = id;
-            const v = VARIANTS.find(x => x.id === id) || VARIANTS[0];
-            const r = document.documentElement.style;
-            r.setProperty('--bg-top', v.theme.bgTop);
-            r.setProperty('--bg-bottom', v.theme.bgBottom);
-            r.setProperty('--text-main', v.theme.textMain);
-            r.setProperty('--accent-primary', v.theme.accentPrimary);
-            r.setProperty('--accent-dark', v.theme.accentDark);
-            r.setProperty('--board-frame', v.theme.boardFrame);
-            r.setProperty('--board-trim', v.theme.boardTrim);
-            r.setProperty('--sq-light', v.theme.sqLight);
-            r.setProperty('--sq-dark', v.theme.sqDark);
-            r.setProperty('--panel-bg', v.theme.panelBg);
-            r.setProperty('--panel-border', v.theme.panelBorder);
+        function toggleVariantsSidebar() {
+            const sb = document.getElementById('variants-sidebar');
+            sb.classList.toggle('hidden');
+        }
 
+        function selectVariant(id) {
+            const v = VARIANTS.find(x => x.id === id) || VARIANTS[0];
+            activeVariant = v.id;
+            applyVariantTheme(v);
             document.getElementById('header-variant-subtitle').textContent = `${v.name} — ${v.subtitle}`;
             document.getElementById('variant-quick-rules').textContent = v.rules;
-
             renderVariantsSidebar();
             initGameState();
         }
 
-        function updateStatusUI() {
-            const turnCol = customState.turn;
-            document.getElementById('turn-pill').textContent = `Turno: ${turnCol === 'w' ? 'Blancas' : 'Negras'}`;
-
-            if (customState.gameOver) {
-                document.getElementById('status-message').textContent = customState.endReason;
-            } else if (gameMode === 'online' && !onlineMyColor) {
-                document.getElementById('status-message').textContent = '🔗 Elige tu bando (Blancas o Negras) en la ventana de sala para jugar.';
-            } else if (gameMode === 'online' && activeVariant === 'trojan' && (!customState.trojanBombId.w || !customState.trojanBombId.b)) {
-                document.getElementById('status-message').textContent = !customState.trojanBombId[onlineMyColor]
-                    ? '💣 Elige tu Bomba Oculta antes de iniciar la partida.'
-                    : '⏳ Esperando a que tu amigo elija su Bomba Oculta...';
-            } else if (gameMode === 'online' && activeVariant === 'lovestruck' && ((customState.lovePairs.w || []).length < 2 || (customState.lovePairs.b || []).length < 2)) {
-                document.getElementById('status-message').textContent = (customState.lovePairs[onlineMyColor] || []).length < 2
-                    ? '💖 Elige tus 2 parejas enlazadas antes de mover.'
-                    : '⏳ Esperando a que tu amigo termine de enlazar sus parejas...';
-            } else if (activeVariant === 'shapeshifter' && morphicControlPending) {
-                document.getElementById('status-message').textContent = '☯️ ¡Mueve a Morphic con sus habilidades heredadas!';
-            } else if (activeVariant === 'lovestruck' && customState.lovePendingPartnerId) {
-                document.getElementById('status-message').textContent = '💖 ¡Turno extra obligatorio con la pieza enlazada!';
-            } else if (isKingInCheckCustom(customState.board, turnCol)) {
-                document.getElementById('status-message').textContent = `⚠️ ¡Jaque al Rey ${turnCol === 'w' ? 'Blanco' : 'Negro'}!`;
-            } else {
-                document.getElementById('status-message').textContent = `Juegan las ${turnCol === 'w' ? 'Blancas' : 'Negras'}.`;
-            }
-
-            // Capturas e info extra
-            const topCol = boardFlipped ? 'w' : 'b';
-            const botCol = boardFlipped ? 'b' : 'w';
-            const sym = { p: '♟', n: '♞', b: '♝', r: '♜', q: '♛' };
-
-            const formatOnlineName = (col) => {
-                if (onlineMyColor === col) return `${col === 'w' ? 'Blancas' : 'Negras'} (Tú)`;
-                const seatTaken = onlineRoomData && onlineRoomData.seats && onlineRoomData.seats[col];
-                return `${col === 'w' ? 'Blancas' : 'Negras'} (${seatTaken ? 'Amigo Online' : 'Esperando amigo...'})`;
-            };
-
-            if (gameMode === 'online') {
-                document.getElementById('top-player-name').textContent = formatOnlineName(topCol);
-                document.getElementById('bottom-player-name').textContent = formatOnlineName(botCol);
-            } else {
-                document.getElementById('top-player-name').textContent = topCol === 'b'
-                    ? (gameMode === 'bot' ? `Negras (Bot ${botDifficulty})` : 'Negras (Jugador 2)')
-                    : 'Blancas (Jugador 1)';
-                document.getElementById('bottom-player-name').textContent = botCol === 'w'
-                    ? 'Blancas (Tú)'
-                    : (gameMode === 'bot' ? `Negras (Bot ${botDifficulty})` : 'Negras (Jugador 2)');
-            }
-
-            const topCard = document.getElementById('top-player-card');
-            const botCard = document.getElementById('bottom-player-card');
-            const topTurnBadge = document.getElementById('top-turn-indicator');
-            const botTurnBadge = document.getElementById('bottom-turn-indicator');
-            if (topCard && botCard) {
-                topCard.classList.toggle('active-turn-card', !customState.gameOver && turnCol === topCol);
-                botCard.classList.toggle('active-turn-card', !customState.gameOver && turnCol === botCol);
-            }
-            if (topTurnBadge && botTurnBadge) {
-                topTurnBadge.classList.toggle('hidden', customState.gameOver || turnCol !== topCol);
-                botTurnBadge.classList.toggle('hidden', customState.gameOver || turnCol !== botCol);
-            }
-
-            document.getElementById('top-captured-row').textContent = customState.capturedBy[topCol].map(t => sym[t] || '').join(' ');
-            document.getElementById('bottom-captured-row').textContent = customState.capturedBy[botCol].map(t => sym[t] || '').join(' ');
-
-            if (activeVariant === 'threejaques') {
-                document.getElementById('top-extra-info').textContent = `Jaques: ${customState.checksGiven[topCol]} / 3`;
-                document.getElementById('bottom-extra-info').textContent = `Jaques: ${customState.checksGiven[botCol]} / 3`;
-            } else if (activeVariant === 'mafia') {
-                document.getElementById('top-extra-info').textContent = `🪙 ${customState.coins[topCol]}`;
-                document.getElementById('bottom-extra-info').textContent = `🪙 ${customState.coins[botCol]}`;
-            } else if (activeVariant === 'quoridor') {
-                document.getElementById('top-extra-info').textContent = `🧱 ${customState.wallsLeft[topCol]}`;
-                document.getElementById('bottom-extra-info').textContent = `🧱 ${customState.wallsLeft[botCol]}`;
-            } else {
-                document.getElementById('top-extra-info').textContent = topCol === 'w' ? 'Blancas' : 'Negras';
-                document.getElementById('bottom-extra-info').textContent = botCol === 'w' ? 'Blancas' : 'Negras';
-            }
-        }
-
-        function renderHistoryList() {
-            const box = document.getElementById('move-history-list');
-            document.getElementById('move-count-badge').textContent = `${customState.history.length} movs`;
-            box.innerHTML = '';
-            for (let i = 0; i < customState.history.length; i += 2) {
-                const wMove = customState.history[i];
-                const bMove = customState.history[i + 1];
-                const row = document.createElement('div');
-                row.className = 'flex items-center justify-between px-2 py-1 rounded-lg bg-black/5';
-                row.innerHTML = `
-                    <span class="opacity-60 w-7">${Math.floor(i / 2) + 1}.</span>
-                    <span class="font-bold flex-1">${wMove ? wMove.san : ''}</span>
-                    <span class="font-bold flex-1">${bMove ? bMove.san : ''}</span>
-                `;
-                box.appendChild(row);
-            }
-            box.scrollTop = box.scrollHeight;
-        }
-
         function setGameMode(mode) {
             gameMode = mode;
-            document.getElementById('mode-bot-btn').className = mode === 'bot' ? 'px-2.5 py-1.5 rounded-xl bg-white shadow-xs transition' : 'px-2.5 py-1.5 rounded-xl opacity-75 hover:opacity-100 transition';
-            document.getElementById('mode-local-btn').className = mode === 'local' ? 'px-2.5 py-1.5 rounded-xl bg-white shadow-xs transition' : 'px-2.5 py-1.5 rounded-xl opacity-75 hover:opacity-100 transition';
-            document.getElementById('mode-online-btn').className = mode === 'online' ? 'px-2.5 py-1.5 rounded-xl bg-emerald-600 text-white shadow-xs transition flex items-center gap-1' : 'px-2.5 py-1.5 rounded-xl opacity-75 hover:opacity-100 transition flex items-center gap-1';
-            document.getElementById('bot-side-select').classList.toggle('hidden', mode !== 'bot');
-            document.getElementById('bot-difficulty-select').classList.toggle('hidden', mode !== 'bot');
-            document.getElementById('online-room-pill').classList.toggle('hidden', mode !== 'online');
-            if (mode !== 'online') {
-                stopOnlinePresenceTimers();
-                if (onlineRoomUnsubscribe) {
-                    onlineRoomUnsubscribe();
-                    onlineRoomUnsubscribe = null;
+            ['bot', 'local', 'online'].forEach(m => {
+                const btn = document.getElementById(`mode-${m}-btn`);
+                if (!btn) return;
+                if (m === mode) {
+                    btn.className = 'px-2.5 py-1.5 rounded-xl bg-white shadow-xs font-bold transition';
+                } else {
+                    btn.className = 'px-2.5 py-1.5 rounded-xl opacity-75 hover:opacity-100 transition';
                 }
-                onlineRoomId = null;
-                onlineMyColor = null;
-                boardFlipped = (mode === 'bot' && humanColor === 'b');
+            });
+            document.getElementById('bot-difficulty-select').classList.toggle('hidden', mode !== 'bot');
+            document.getElementById('bot-side-select').classList.toggle('hidden', mode !== 'bot');
+            if (mode !== 'online') {
+                document.getElementById('online-room-pill').classList.add('hidden');
+                boardFlipped = mode === 'bot' ? humanColor === 'b' : false;
                 initGameState();
             }
         }
 
-        function setHumanSideVsBot(side) {
-            humanColor = side;
-            boardFlipped = side === 'b';
-            initGameState();
+        function setHumanSideVsBot(col) {
+            humanColor = col;
+            boardFlipped = col === 'b';
+            if (gameMode === 'bot') initGameState();
         }
 
         function setBotDifficulty(diff) {
             botDifficulty = diff;
-            updateStatusUI();
-        }
-
-        function resetCurrentGame() {
-            initGameState();
-            if (gameMode === 'online' && !isApplyingRemoteSync) {
-                pushStateToOnlineRoom();
-            }
         }
 
         function flipBoardOrientation() {
@@ -4211,10 +4028,237 @@
             updateStatusUI();
         }
 
+        function resetCurrentGame() {
+            initGameState();
+            if (gameMode === 'online' && onlineRoomId) {
+                pushStateToOnlineRoom(true);
+            }
+        }
+
+        function renderHistoryList() {
+            const box = document.getElementById('move-history-list');
+            const badge = document.getElementById('move-count-badge');
+            if (!box || !customState) return;
+            badge.textContent = `${customState.history.length} movs`;
+            box.innerHTML = '';
+            for (let i = 0; i < customState.history.length; i += 2) {
+                const num = Math.floor(i / 2) + 1;
+                const wMove = customState.history[i];
+                const bMove = customState.history[i + 1];
+                const row = document.createElement('div');
+                row.className = 'grid grid-cols-12 gap-1 px-2 py-0.5 rounded bg-black/5';
+                row.innerHTML = `
+                    <span class="col-span-2 opacity-60">${num}.</span>
+                    <span class="col-span-5 font-semibold">${wMove ? wMove.san : ''}</span>
+                    <span class="col-span-5 font-semibold">${bMove ? bMove.san : ''}</span>
+                `;
+                box.appendChild(row);
+            }
+            box.scrollTop = box.scrollHeight;
+        }
+
+        function updateStatusUI() {
+            if (!customState) return;
+            const turnPill = document.getElementById('turn-pill');
+            const statusMsg = document.getElementById('status-message');
+            const isWhiteTurn = customState.turn === 'w';
+            turnPill.textContent = `Turno: ${isWhiteTurn ? 'Blancas' : 'Negras'}`;
+            turnPill.className = `px-2.5 py-0.5 rounded-full text-[11px] font-bold ${isWhiteTurn ? 'bg-amber-100 text-stone-900 border border-amber-800/30' : 'bg-stone-900 text-amber-100'}`;
+
+            if (customState.gameOver) {
+                statusMsg.textContent = customState.endReason || 'Partida finalizada.';
+            } else if (morphicControlPending) {
+                statusMsg.textContent = '☯️ ¡Controlas a Morphic! Muévelo a su destino antes de ceder el turno.';
+            } else if (customState.lovePendingPartnerId) {
+                statusMsg.textContent = '💖 ¡Turno extra obligatorio! Debes mover a la pareja enlazada.';
+            } else if (isKingInCheckCustom(customState.board, customState.turn)) {
+                statusMsg.textContent = `⚠️ ¡JAQUE al Rey de las ${isWhiteTurn ? 'Blancas' : 'Negras'}!`;
+            } else if (gameMode === 'online' && onlineMyColor) {
+                statusMsg.textContent = customState.turn === onlineMyColor
+                    ? '✅ Es tu turno en la sala online.'
+                    : '⏳ Esperando la jugada de tu amigo...';
+            } else {
+                statusMsg.textContent = `Mueven las ${isWhiteTurn ? 'Blancas' : 'Negras'}.`;
+            }
+
+            const topIsBlack = !boardFlipped;
+            const topCol = topIsBlack ? 'b' : 'w';
+            const botCol = topIsBlack ? 'w' : 'b';
+
+            const labelFor = (col) => {
+                if (gameMode === 'online') {
+                    return col === onlineMyColor
+                        ? `${col === 'w' ? 'Blancas' : 'Negras'} (Tú)`
+                        : `${col === 'w' ? 'Blancas' : 'Negras'} (Amigo Online)`;
+                }
+                if (gameMode === 'bot') {
+                    return col === humanColor
+                        ? `${col === 'w' ? 'Blancas' : 'Negras'} (Tú)`
+                        : `${col === 'w' ? 'Blancas' : 'Negras'} (Bot ${botDifficulty})`;
+                }
+                return `${col === 'w' ? 'Blancas' : 'Negras'} (Jugador ${col === 'w' ? '1' : '2'})`;
+            };
+
+            document.getElementById('top-player-name').textContent = labelFor(topCol);
+            document.getElementById('bottom-player-name').textContent = labelFor(botCol);
+            document.getElementById('top-player-badge').textContent = topCol === 'w' ? '♔' : '♚';
+            document.getElementById('bottom-player-badge').textContent = botCol === 'w' ? '♔' : '♚';
+            document.getElementById('top-turn-indicator').classList.toggle('hidden', customState.turn !== topCol || customState.gameOver);
+            document.getElementById('bottom-turn-indicator').classList.toggle('hidden', customState.turn !== botCol || customState.gameOver);
+
+            const capIcons = { p: '♟', n: '♞', b: '♝', r: '♜', q: '♛' };
+            document.getElementById('top-captured-row').textContent = (customState.capturedBy[topCol] || []).map(t => capIcons[t] || t).join(' ');
+            document.getElementById('bottom-captured-row').textContent = (customState.capturedBy[botCol] || []).map(t => capIcons[t] || t).join(' ');
+
+            const extraInfoFor = (col) => {
+                if (activeVariant === 'threejaques') return `Jaques: ${customState.checksGiven[col]}/3`;
+                if (activeVariant === 'mafia') return `🪙 ${customState.coins[col]}`;
+                if (activeVariant === 'quoridor') return `🧱 ${customState.wallsLeft[col]}`;
+                return '';
+            };
+            document.getElementById('top-extra-info').textContent = extraInfoFor(topCol);
+            document.getElementById('bottom-extra-info').textContent = extraInfoFor(botCol);
+        }
+
+        function openLibraryModal(variantIdToOpen = null) {
+            const modal = document.getElementById('library-modal');
+            const shelf = document.getElementById('library-shelf-list');
+            shelf.innerHTML = '';
+
+            VARIANTS.forEach((v, idx) => {
+                const btn = document.createElement('button');
+                btn.className = 'w-full text-left p-2.5 rounded-xl bg-white/80 hover:bg-amber-100 border border-amber-900/15 flex items-center gap-2.5 transition';
+                btn.innerHTML = `
+                    <div class="w-8 h-8 shrink-0">${getVariantLogoSVG(v.id)}</div>
+                    <div class="min-w-0">
+                        <div class="text-xs font-bold truncate">Tomo ${idx + 1}: ${v.name}</div>
+                        <div class="text-[10px] opacity-70 truncate">${v.subtitle}</div>
+                    </div>
+                `;
+                btn.onclick = () => showBookInLibrary(v.id);
+                shelf.appendChild(btn);
+            });
+
+            showBookInLibrary(variantIdToOpen || activeVariant);
+            modal.classList.remove('hidden');
+        }
+
+        function showBookInLibrary(id) {
+            const v = VARIANTS.find(x => x.id === id) || VARIANTS[0];
+            const box = document.getElementById('library-book-content');
+            box.innerHTML = `
+                <div class="flex items-center gap-4 border-b border-amber-900/20 pb-4">
+                    <div class="w-16 h-16 shrink-0">${getVariantLogoSVG(v.id)}</div>
+                    <div>
+                        <h3 class="font-display font-bold text-2xl">${v.name}</h3>
+                        <p class="text-sm opacity-75">${v.subtitle}</p>
+                    </div>
+                </div>
+                <div class="space-y-4 text-sm leading-relaxed">
+                    <div class="p-4 rounded-2xl bg-amber-900/5 border border-amber-900/15">
+                        <h4 class="font-display font-bold text-xs uppercase tracking-wider text-amber-900 mb-1">📜 Leyenda del Salón</h4>
+                        <p>${v.lore}</p>
+                    </div>
+                    <div class="p-4 rounded-2xl bg-white border border-amber-900/15">
+                        <h4 class="font-display font-bold text-xs uppercase tracking-wider text-amber-900 mb-1">⚖️ Leyes y Mecánicas</h4>
+                        <p>${v.rules}</p>
+                    </div>
+                    <div class="p-4 rounded-2xl bg-emerald-900/5 border border-emerald-900/15">
+                        <h4 class="font-display font-bold text-xs uppercase tracking-wider text-emerald-900 mb-1">🧠 Tratado Estratégico</h4>
+                        <p>${v.strategy}</p>
+                    </div>
+                    <div class="p-4 rounded-2xl bg-amber-100/70 border border-amber-700/20">
+                        <h4 class="font-display font-bold text-xs uppercase tracking-wider text-amber-950 mb-1">💡 Consejo del Gran Maestro</h4>
+                        <p>${v.tip}</p>
+                    </div>
+                </div>
+                <div class="pt-2">
+                    <button onclick="selectVariant('${v.id}'); closeLibraryModal();" class="px-5 py-2.5 rounded-xl royal-btn-primary text-xs font-bold">
+                        ⚔️ Jugar ${v.name} ahora
+                    </button>
+                </div>
+            `;
+        }
+
+        function closeLibraryModal() {
+            document.getElementById('library-modal').classList.add('hidden');
+        }
+
+        function openVariantRulesInLibrary() {
+            openLibraryModal(activeVariant);
+        }
+
         // =========================================================================
-        // 16. SALA MULTIJUGADOR ONLINE POR ENLACE COMPARTIBLE Y PRESENCIA EN VIVO
+        // 16. MULTIJUGADOR ONLINE EN VIVO POR ENLACE (FIRESTORE)
         // =========================================================================
-        function stopOnlinePresenceTimers() {
+        function generateRoomCode() {
+            const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+            let code = '';
+            for (let i = 0; i < 6; i++) code += chars[Math.floor(Math.random() * chars.length)];
+            return code;
+        }
+
+        function buildShareUrlForRoom(roomId) {
+            const base = window.location.href.split('?')[0].split('#')[0];
+            return `${base}?sala=${encodeURIComponent(roomId)}`;
+        }
+
+        function populateRoomVariantSelect() {
+            const sel = document.getElementById('room-variant-select');
+            if (!sel) return;
+            sel.innerHTML = '';
+            VARIANTS.forEach(v => {
+                const opt = document.createElement('option');
+                opt.value = v.id;
+                opt.textContent = v.name;
+                if (v.id === activeVariant) opt.selected = true;
+                sel.appendChild(opt);
+            });
+        }
+
+        async function openShareRoomModal(forcedRoomId = null, forceNewIfNoLink = false) {
+            populateRoomVariantSelect();
+            document.getElementById('share-room-modal').classList.remove('hidden');
+
+            const urlParams = new URLSearchParams(window.location.search);
+            const roomFromUrl = urlParams.get('sala');
+
+            const targetId = forcedRoomId
+                || (forceNewIfNoLink && !roomFromUrl ? generateRoomCode() : (onlineRoomId || roomFromUrl || generateRoomCode()));
+
+            document.getElementById('room-code-badge').textContent = `Sala: ${targetId}`;
+            document.getElementById('share-room-url-input').value = buildShareUrlForRoom(targetId);
+
+            await joinOrCreateOnlineRoom(targetId);
+        }
+
+        async function createFreshOnlineRoom() {
+            const freshId = generateRoomCode();
+            onlineMyColor = null;
+            lastAppliedRemoteStateStr = null;
+            lastAppliedRemoteTurnCount = -1;
+            hasOpenedGameOverForCurrentMatch = false;
+            document.getElementById('room-code-badge').textContent = `Sala: ${freshId}`;
+            document.getElementById('share-room-url-input').value = buildShareUrlForRoom(freshId);
+            document.getElementById('copy-link-feedback').textContent = '✨ ¡Nueva sala creada! Comparte este enlace con tu amigo.';
+            await joinOrCreateOnlineRoom(freshId);
+        }
+
+        async function joinOrCreateOnlineRoom(roomId) {
+            if (!window.MultiplayerBridge) {
+                document.getElementById('copy-link-feedback').textContent = '⏳ Conectando al servidor multijugador...';
+                return;
+            }
+            const ready = await window.MultiplayerBridge.initMultiplayerBackend();
+            if (!ready) {
+                document.getElementById('copy-link-feedback').textContent = '⚠️ No se pudo conectar al servidor online.';
+                return;
+            }
+
+            if (onlineRoomUnsubscribe) {
+                onlineRoomUnsubscribe();
+                onlineRoomUnsubscribe = null;
+            }
             if (onlineHeartbeatTimer) {
                 clearInterval(onlineHeartbeatTimer);
                 onlineHeartbeatTimer = null;
@@ -4223,509 +4267,349 @@
                 clearInterval(onlineDisconnectCheckTimer);
                 onlineDisconnectCheckTimer = null;
             }
-        }
 
-        function startOnlinePresenceTimers() {
-            stopOnlinePresenceTimers();
-            const sendHeartbeatNow = async () => {
-                if (gameMode !== 'online' || !onlineRoomId || !onlineMyColor || !window.MultiplayerBridge) return;
-                try {
-                    const roomRef = window.MultiplayerBridge.getRoomRef(onlineRoomId);
-                    await window.MultiplayerBridge.updateDoc(roomRef, {
-                        [`heartbeats.${onlineMyColor}`]: Date.now()
-                    });
-                } catch (e) { /* silencioso */ }
-            };
-            sendHeartbeatNow();
-            onlineHeartbeatTimer = setInterval(sendHeartbeatNow, 3000);
+            onlineRoomId = roomId;
+            gameMode = 'online';
+            document.getElementById('online-room-pill').classList.remove('hidden');
+            setModeButtonVisual('online');
 
-            onlineDisconnectCheckTimer = setInterval(async () => {
-                if (gameMode !== 'online' || !onlineRoomId || !onlineMyColor || !onlineRoomData || !customState || customState.gameOver) return;
+            const roomRef = window.MultiplayerBridge.getRoomRef(roomId);
+            const snap = await window.MultiplayerBridge.getDoc(roomRef);
+
+            if (!snap.exists()) {
+                await window.MultiplayerBridge.setDoc(roomRef, {
+                    variantId: activeVariant,
+                    seats: { w: null, b: null },
+                    heartbeats: { w: 0, b: 0 },
+                    forfeitBy: null,
+                    gameOver: false,
+                    winner: null,
+                    endReason: '',
+                    serializedState: null,
+                    updatedAt: Date.now()
+                });
+            }
+
+            const myUid = window.MultiplayerBridge.getUid();
+
+            // Enviar latido de presencia y vigilar si el rival se desconecta
+            onlineHeartbeatTimer = setInterval(async () => {
+                if (gameMode === 'online' && onlineRoomId && onlineMyColor && window.MultiplayerBridge) {
+                    try {
+                        await window.MultiplayerBridge.updateDoc(window.MultiplayerBridge.getRoomRef(onlineRoomId), {
+                            [`heartbeats.${onlineMyColor}`]: Date.now()
+                        });
+                    } catch (e) {}
+                }
+            }, 3000);
+
+            onlineDisconnectCheckTimer = setInterval(() => {
+                if (gameMode !== 'online' || !onlineRoomId || !onlineRoomData || !onlineMyColor || !customState || customState.gameOver) return;
                 const oppCol = onlineMyColor === 'w' ? 'b' : 'w';
-                const oppSeat = onlineRoomData.seats && onlineRoomData.seats[oppCol];
-                const oppHb = onlineRoomData.heartbeats && onlineRoomData.heartbeats[oppCol];
-                if (oppSeat && oppHb && (Date.now() - oppHb > 10000)) {
-                    await triggerOnlineDisconnectForfeit(oppCol);
+                if (!onlineRoomData.seats?.[oppCol]) return;
+                const lastHb = onlineRoomData.heartbeats?.[oppCol] || 0;
+                const hasGameStarted = (customState.history && customState.history.length > 0);
+                if (hasGameStarted && lastHb > 0 && Date.now() - lastHb > 12000) {
+                    triggerOnlineDisconnectForfeit(oppCol);
                 }
             }, 2500);
+
+            onlineRoomUnsubscribe = window.MultiplayerBridge.onSnapshot(roomRef, (docSnap) => {
+                if (!docSnap.exists()) return;
+                const data = docSnap.data();
+                onlineRoomData = data;
+                updateLobbySeatsUI(data, myUid);
+
+                if (data.seats?.w === myUid) onlineMyColor = 'w';
+                else if (data.seats?.b === myUid) onlineMyColor = 'b';
+
+                if (data.variantId && data.variantId !== activeVariant && !data.gameOver) {
+                    selectVariant(data.variantId);
+                }
+
+                if (data.forfeitBy && customState && !customState.gameOver) {
+                    const winCol = data.forfeitBy === 'w' ? 'b' : 'w';
+                    const reason = `🔌 ${data.forfeitBy === 'w' ? 'Blancas' : 'Negras'} se desconectó de la sala. ¡Cuenta como rendición!`;
+                    playVictoryWaveAndFinish(winCol, reason, true, true);
+                    openGameOverModal(winCol, reason);
+                    return;
+                }
+
+                const topLevelGameOver = Boolean(data.gameOver);
+                const hasNewSerialized = Boolean(data.serializedState && data.serializedState !== lastAppliedRemoteStateStr);
+                const modalEl = document.getElementById('game-over-modal');
+                const modalCurrentlyHidden = !modalEl || modalEl.classList.contains('hidden') || modalEl.style.display === 'none';
+                const shouldAutoOpenEndgame = (topLevelGameOver || Boolean(data.forfeitBy)) && !hasOpenedGameOverForCurrentMatch && modalCurrentlyHidden;
+
+                if (hasNewSerialized || shouldAutoOpenEndgame) {
+                    try {
+                        if (data.serializedState) {
+                            lastAppliedRemoteStateStr = data.serializedState;
+                        }
+                        const remoteState = data.serializedState
+                            ? JSON.parse(data.serializedState)
+                            : customState;
+                        const prevBoardSnapshot = customState ? cloneBoard(customState.board) : null;
+                        const isRemoteGameOver = Boolean(remoteState?.gameOver || topLevelGameOver);
+                        const wKingExists = remoteState?.board?.some(row => row.some(p => p && p.type === 'k' && p.color === 'w'));
+                        const bKingExists = remoteState?.board?.some(row => row.some(p => p && p.type === 'k' && p.color === 'b'));
+                        const boardChanged = !customState || (remoteState.history?.length !== customState.history?.length) || isRemoteGameOver;
+
+                        const remoteMove = remoteState?.lastMove;
+                        const shouldSlideAnimate = Boolean(
+                            prevBoardSnapshot &&
+                            remoteMove &&
+                            remoteMove.fromSq &&
+                            remoteMove.toSq &&
+                            remoteMove.fromSq !== 'DROP' &&
+                            (remoteState.history?.length || 0) > (lastAppliedRemoteTurnCount >= 0 ? lastAppliedRemoteTurnCount : 0)
+                        );
+                        lastAppliedRemoteTurnCount = remoteState?.history?.length || 0;
+
+                        const triggerRemoteEndgameIfNeeded = () => {
+                            const noKingLost = activeVariant !== 'quoridor' && (!wKingExists || !bKingExists);
+                            if (isRemoteGameOver || noKingLost) {
+                                const resolvedWinner = data.winner
+                                    || remoteState.winner
+                                    || (activeVariant !== 'quoridor' ? (!wKingExists ? 'b' : (!bKingExists ? 'w' : 'draw')) : 'draw');
+                                const resolvedReason = data.endReason
+                                    || remoteState.endReason
+                                    || (resolvedWinner === 'draw' ? 'Tablas por Rey Ahogado.' : `Jaque Mate de las ${resolvedWinner === 'w' ? 'Blancas' : 'Negras'}.`);
+
+                                customState.gameOver = true;
+                                customState.winner = resolvedWinner;
+                                customState.endReason = resolvedReason;
+
+                                if (resolvedWinner === 'draw') {
+                                    playStalemateCinemaAndFinish(remoteState.stalemateInfo?.trappedColor || 'w', true, true);
+                                } else {
+                                    playVictoryWaveAndFinish(resolvedWinner, resolvedReason, true, true);
+                                }
+
+                                if (!hasOpenedGameOverForCurrentMatch) {
+                                    openGameOverModal(resolvedWinner, resolvedReason);
+                                }
+                            }
+                        };
+
+                        const applyRemoteBoardAndFinish = (playAudio = false) => {
+                            isApplyingRemoteSync = true;
+                            try {
+                                const preservedBomb = customState?.trojanBombId?.[onlineMyColor];
+                                const preservedPairs = customState?.lovePairs?.[onlineMyColor];
+                                if (!isRemoteGameOver) {
+                                    hasOpenedGameOverForCurrentMatch = false;
+                                    closeGameOverModal();
+                                }
+                                customState = remoteState;
+                                if (activeVariant === 'trojan' && preservedBomb && !customState.trojanBombId[onlineMyColor]) {
+                                    customState.trojanBombId[onlineMyColor] = preservedBomb;
+                                }
+                                if (activeVariant === 'lovestruck' && preservedPairs?.length === 2 && (!customState.lovePairs[onlineMyColor] || customState.lovePairs[onlineMyColor].length < 2)) {
+                                    customState.lovePairs[onlineMyColor] = preservedPairs;
+                                }
+                                renderBoard();
+                                renderHistoryList();
+                                renderVariantActionBar();
+                                updateStatusUI();
+
+                                if (playAudio && remoteMove && remoteMove.toSq) {
+                                    const pos = parseSquareName(remoteMove.toSq);
+                                    const movedP = customState.board[pos.r]?.[pos.c];
+                                    const wasCap = Boolean(remoteState.history?.[remoteState.history.length - 1]?.san?.includes('×'));
+                                    if (movedP) {
+                                        if (wasCap) SoundFX.pieceCapture(movedP.type);
+                                        else SoundFX.pieceMove(movedP.type);
+                                    }
+                                    if (isKingInCheckCustom(customState.board, customState.turn)) {
+                                        SoundFX.check();
+                                    }
+                                }
+                            } finally {
+                                isApplyingRemoteSync = false;
+                            }
+                            triggerRemoteEndgameIfNeeded();
+                        };
+
+                        if (boardChanged && shouldSlideAnimate && prevBoardSnapshot) {
+                            const fPos = parseSquareName(remoteMove.fromSq);
+                            const movedPieceObj = prevBoardSnapshot[fPos.r]?.[fPos.c];
+                            if (movedPieceObj) {
+                                animatePieceSlide(remoteMove.fromSq, remoteMove.toSq, movedPieceObj, () => {
+                                    applyRemoteBoardAndFinish(true);
+                                });
+                            } else {
+                                applyRemoteBoardAndFinish(true);
+                            }
+                        } else {
+                            applyRemoteBoardAndFinish(false);
+                        }
+                    } catch (e) {
+                        console.error('Error procesando estado remoto:', e);
+                        isApplyingRemoteSync = false;
+                    }
+                }
+            });
         }
 
-        async function triggerOnlineDisconnectForfeit(disconnectedColor) {
-            if (!customState || customState.gameOver) return;
-            const winnerCol = disconnectedColor === 'w' ? 'b' : 'w';
-            const reason = `🔌 ${disconnectedColor === 'w' ? 'Blancas' : 'Negras'} se desconectó de la sala. ¡Cuenta como rendición!`;
-            playVictoryWaveAndFinish(winnerCol, reason, true);
+        function setModeButtonVisual(mode) {
+            ['bot', 'local', 'online'].forEach(m => {
+                const btn = document.getElementById(`mode-${m}-btn`);
+                if (!btn) return;
+                btn.className = m === mode
+                    ? 'px-2.5 py-1.5 rounded-xl bg-white shadow-xs font-bold transition'
+                    : 'px-2.5 py-1.5 rounded-xl opacity-75 hover:opacity-100 transition';
+            });
+            document.getElementById('bot-difficulty-select').classList.toggle('hidden', mode !== 'bot');
+            document.getElementById('bot-side-select').classList.toggle('hidden', mode !== 'bot');
+        }
+
+        function updateLobbySeatsUI(data, myUid) {
+            const wTaken = data.seats?.w;
+            const bTaken = data.seats?.b;
+
+            document.getElementById('room-seat-w-status').textContent = !wTaken ? 'Disponible' : (wTaken === myUid ? 'Tu asiento' : 'Ocupado por amigo');
+            document.getElementById('room-seat-w-check').textContent = wTaken === myUid ? '✓' : (wTaken ? '🔒' : '');
+
+            document.getElementById('room-seat-b-status').textContent = !bTaken ? 'Disponible' : (bTaken === myUid ? 'Tu asiento' : 'Ocupado por amigo');
+            document.getElementById('room-seat-b-check').textContent = bTaken === myUid ? '✓' : (bTaken ? '🔒' : '');
+
+            const sel = document.getElementById('room-variant-select');
+            if (sel && data.variantId && sel.value !== data.variantId) sel.value = data.variantId;
+        }
+
+        async function selectOnlineSide(side) {
+            if (!onlineRoomId || !window.MultiplayerBridge) return;
+            const myUid = window.MultiplayerBridge.getUid();
+            const roomRef = window.MultiplayerBridge.getRoomRef(onlineRoomId);
+            const snap = await window.MultiplayerBridge.getDoc(roomRef);
+            if (!snap.exists()) return;
+            const data = snap.data();
+
+            if (data.seats?.[side] && data.seats[side] !== myUid) {
+                document.getElementById('copy-link-feedback').textContent = '⚠️ Ese bando ya fue tomado por tu amigo.';
+                return;
+            }
+
+            const updatedSeats = { ...(data.seats || { w: null, b: null }) };
+            if (updatedSeats.w === myUid) updatedSeats.w = null;
+            if (updatedSeats.b === myUid) updatedSeats.b = null;
+            updatedSeats[side] = myUid;
+
+            onlineMyColor = side;
+            boardFlipped = side === 'b';
+            await window.MultiplayerBridge.updateDoc(roomRef, {
+                seats: updatedSeats,
+                [`heartbeats.${side}`]: Date.now(),
+                updatedAt: Date.now()
+            });
+            document.getElementById('copy-link-feedback').textContent = `✅ Elegiste ${side === 'w' ? 'Blancas ♔' : 'Negras ♚'}.`;
+            renderBoard();
+            updateStatusUI();
+        }
+
+        async function onRoomLobbyConfigChange() {
+            const sel = document.getElementById('room-variant-select');
+            if (!sel) return;
+            selectVariant(sel.value);
             if (onlineRoomId && window.MultiplayerBridge) {
-                try {
-                    const roomRef = window.MultiplayerBridge.getRoomRef(onlineRoomId);
-                    await window.MultiplayerBridge.updateDoc(roomRef, {
-                        forfeitBy: disconnectedColor,
-                        serializedState: JSON.stringify(customState),
-                        updatedAt: Date.now()
-                    });
-                } catch (e) { /* silencioso */ }
+                await window.MultiplayerBridge.updateDoc(window.MultiplayerBridge.getRoomRef(onlineRoomId), {
+                    variantId: sel.value,
+                    serializedState: JSON.stringify(customState),
+                    gameOver: false,
+                    winner: null,
+                    endReason: '',
+                    forfeitBy: null,
+                    updatedAt: Date.now()
+                });
             }
         }
 
+        async function pushStateToOnlineRoom(forceImmediate = false) {
+            if (!onlineRoomId || !window.MultiplayerBridge) return;
+            try {
+                const payloadStr = JSON.stringify(customState);
+                lastAppliedRemoteStateStr = payloadStr;
+                await window.MultiplayerBridge.updateDoc(window.MultiplayerBridge.getRoomRef(onlineRoomId), {
+                    serializedState: payloadStr,
+                    variantId: activeVariant,
+                    gameOver: Boolean(customState.gameOver),
+                    winner: customState.winner || null,
+                    endReason: customState.endReason || '',
+                    updatedAt: Date.now()
+                });
+            } catch (e) {
+                console.warn('Sync online error:', e);
+            }
+        }
+
+        async function triggerOnlineDisconnectForfeit(disconnectedColor) {
+            if (!onlineRoomId || !window.MultiplayerBridge || !customState || customState.gameOver) return;
+            const winnerCol = disconnectedColor === 'w' ? 'b' : 'w';
+            const reason = `🔌 ${disconnectedColor === 'w' ? 'Blancas' : 'Negras'} abandonó o perdió conexión. ¡Victoria por rendición!`;
+            customState.gameOver = true;
+            customState.winner = winnerCol;
+            customState.endReason = reason;
+            try {
+                await window.MultiplayerBridge.updateDoc(window.MultiplayerBridge.getRoomRef(onlineRoomId), {
+                    forfeitBy: disconnectedColor,
+                    gameOver: true,
+                    winner: winnerCol,
+                    endReason: reason,
+                    serializedState: JSON.stringify(customState),
+                    updatedAt: Date.now()
+                });
+            } catch (e) {}
+            playVictoryWaveAndFinish(winnerCol, reason, true, true);
+            openGameOverModal(winnerCol, reason);
+        }
+
         function notifyImmediateDisconnectForfeit() {
-            if (gameMode === 'online' && onlineRoomId && onlineMyColor && window.MultiplayerBridge && customState && !customState.gameOver) {
+            if (gameMode === 'online' && onlineRoomId && onlineMyColor && customState && !customState.gameOver && window.MultiplayerBridge) {
+                const hasMoves = customState.history && customState.history.length > 0;
+                if (!hasMoves) return;
                 try {
                     const winnerCol = onlineMyColor === 'w' ? 'b' : 'w';
-                    const reason = `🔌 ${onlineMyColor === 'w' ? 'Blancas' : 'Negras'} abandonó la sala (Rendición).`;
-                    const forfeitState = { ...customState, gameOver: true, winner: winnerCol, endReason: reason };
-                    const roomRef = window.MultiplayerBridge.getRoomRef(onlineRoomId);
-                    window.MultiplayerBridge.updateDoc(roomRef, {
+                    const reason = `🔌 ${onlineMyColor === 'w' ? 'Blancas' : 'Negras'} se desconectó de la sala. ¡Cuenta como rendición!`;
+                    customState.gameOver = true;
+                    customState.winner = winnerCol;
+                    customState.endReason = reason;
+                    window.MultiplayerBridge.updateDoc(window.MultiplayerBridge.getRoomRef(onlineRoomId), {
                         forfeitBy: onlineMyColor,
-                        serializedState: JSON.stringify(forfeitState),
+                        gameOver: true,
+                        winner: winnerCol,
+                        endReason: reason,
+                        serializedState: JSON.stringify(customState),
                         updatedAt: Date.now()
                     });
-                } catch (e) { /* silencioso */ }
+                } catch (e) {}
             }
         }
 
         window.addEventListener('beforeunload', notifyImmediateDisconnectForfeit);
         window.addEventListener('pagehide', notifyImmediateDisconnectForfeit);
 
-        function populateRoomVariantDropdown() {
-            const sel = document.getElementById('room-variant-select');
-            if (!sel) return;
-            sel.innerHTML = '';
-            VARIANTS.forEach(v => {
-                const opt = document.createElement('option');
-                opt.value = v.id;
-                opt.textContent = `${v.name} — ${v.desc}`;
-                if (v.id === activeVariant) opt.selected = true;
-                sel.appendChild(opt);
-            });
-        }
-
-        function generateFreshRoomCode() {
-            return `CD-${Date.now().toString(36).slice(-4).toUpperCase()}${Math.random().toString(36).substring(2, 5).toUpperCase()}`;
-        }
-
-        async function createFreshOnlineRoom() {
-            stopOnlinePresenceTimers();
-            if (onlineRoomUnsubscribe) {
-                onlineRoomUnsubscribe();
-                onlineRoomUnsubscribe = null;
-            }
-            onlineRoomId = null;
-            onlineMyColor = null;
-            onlineRoomData = null;
-            lastAppliedRemoteStateStr = null;
-            lastAppliedRemoteTurnCount = -1;
-            boardFlipped = false;
-
-            const freshRoom = generateFreshRoomCode();
-            initGameState();
-            await openShareRoomModal(freshRoom, false);
-        }
-
-        async function openShareRoomModal(invitedId = null, forceNewRoom = false) {
-            populateRoomVariantDropdown();
-            document.getElementById('share-room-modal').classList.remove('hidden');
-
-            if (forceNewRoom) {
-                stopOnlinePresenceTimers();
-                if (onlineRoomUnsubscribe) {
-                    onlineRoomUnsubscribe();
-                    onlineRoomUnsubscribe = null;
-                }
-                onlineRoomId = null;
-                onlineMyColor = null;
-                onlineRoomData = null;
-                lastAppliedRemoteStateStr = null;
-                lastAppliedRemoteTurnCount = -1;
-                boardFlipped = false;
-                initGameState();
-            }
-
-            const urlParams = new URLSearchParams(window.location.search);
-            const targetRoom = forceNewRoom
-                ? generateFreshRoomCode()
-                : (invitedId || onlineRoomId || urlParams.get('sala') || generateFreshRoomCode());
-
-            setGameMode('online');
-            await joinOrCreateOnlineRoom(targetRoom);
-        }
-
-        function closeShareRoomModal() {
-            document.getElementById('share-room-modal').classList.add('hidden');
-        }
-
-        function updateShareRoomModalUI(data) {
-            if (!data) return;
-            const bridge = window.MultiplayerBridge;
-            const myUid = bridge ? bridge.getUid() : null;
-            const seats = data.seats || { w: null, b: null };
-
-            document.getElementById('room-code-badge').textContent = `Sala: ${onlineRoomId || '---'}`;
-            const sel = document.getElementById('room-variant-select');
-            if (sel && data.variantId) sel.value = data.variantId;
-
-            const wStatus = document.getElementById('room-seat-w-status');
-            const wCheck = document.getElementById('room-seat-w-check');
-            const wBtn = document.getElementById('room-pick-white-btn');
-            if (seats.w === myUid) {
-                wStatus.textContent = 'Tu bando seleccionado';
-                wCheck.textContent = '✅';
-                wBtn.classList.add('ring-2', 'ring-emerald-500');
-            } else if (seats.w) {
-                wStatus.textContent = 'Ocupado por tu amigo';
-                wCheck.textContent = '🔒';
-                wBtn.classList.remove('ring-2', 'ring-emerald-500');
-            } else {
-                wStatus.textContent = 'Disponible';
-                wCheck.textContent = '';
-                wBtn.classList.remove('ring-2', 'ring-emerald-500');
-            }
-
-            const bStatus = document.getElementById('room-seat-b-status');
-            const bCheck = document.getElementById('room-seat-b-check');
-            const bBtn = document.getElementById('room-pick-black-btn');
-            if (seats.b === myUid) {
-                bStatus.textContent = 'Tu bando seleccionado';
-                bCheck.textContent = '✅';
-                bBtn.classList.add('ring-2', 'ring-emerald-400');
-            } else if (seats.b) {
-                bStatus.textContent = 'Ocupado por tu amigo';
-                bCheck.textContent = '🔒';
-                bBtn.classList.remove('ring-2', 'ring-emerald-400');
-            } else {
-                bStatus.textContent = 'Disponible';
-                bCheck.textContent = '';
-                bBtn.classList.remove('ring-2', 'ring-emerald-400');
-            }
-        }
-
-        async function joinOrCreateOnlineRoom(roomId) {
-            const feedbackEl = document.getElementById('copy-link-feedback');
-            const urlInput = document.getElementById('share-room-url-input');
-            const bridge = window.MultiplayerBridge;
-
-            const shareUrl = new URL(window.location.href);
-            shareUrl.searchParams.set('sala', roomId);
-            if (urlInput) urlInput.value = shareUrl.toString();
-            try {
-                window.history.replaceState({}, '', shareUrl.toString());
-            } catch (e) { /* silencioso en iframes */ }
-
-            if (!bridge) {
-                if (feedbackEl) feedbackEl.textContent = '⚠️ Inicializando conexión en vivo...';
-                return;
-            }
-            const ready = await bridge.initMultiplayerBackend();
-            if (!ready) {
-                if (feedbackEl) feedbackEl.textContent = '⚠️ Conexión en vivo no disponible; verifica Dominios Autorizados en Firebase Authentication.';
-                return;
-            }
-
-            onlineRoomId = roomId;
-            const myUid = bridge.getUid();
-            const roomRef = bridge.getRoomRef(roomId);
-
-            if (onlineRoomUnsubscribe) {
-                onlineRoomUnsubscribe();
-                onlineRoomUnsubscribe = null;
-            }
-
-            try {
-                const snap = await bridge.getDoc(roomRef);
-                if (!snap.exists()) {
-                    const initialRoom = {
-                        roomId,
-                        variantId: activeVariant,
-                        seats: { w: null, b: null },
-                        heartbeats: { w: null, b: null },
-                        forfeitBy: null,
-                        gameOver: false,
-                        winner: null,
-                        endReason: '',
-                        serializedState: JSON.stringify(customState),
-                        updatedAt: Date.now()
-                    };
-                    await bridge.setDoc(roomRef, initialRoom);
-                    onlineRoomData = initialRoom;
-                } else {
-                    onlineRoomData = snap.data();
-                    if (onlineRoomData.seats) {
-                        if (onlineRoomData.seats.w === myUid) onlineMyColor = 'w';
-                        else if (onlineRoomData.seats.b === myUid) onlineMyColor = 'b';
-                        else onlineMyColor = null;
-                    }
-                    if (onlineRoomData.variantId && onlineRoomData.variantId !== activeVariant) {
-                        selectVariant(onlineRoomData.variantId);
-                    }
-                }
-
-                updateShareRoomModalUI(onlineRoomData);
-                startOnlinePresenceTimers();
-
-                onlineRoomUnsubscribe = bridge.onSnapshot(roomRef, (docSnap) => {
-                    if (!docSnap.exists()) return;
-                    const data = docSnap.data();
-                    onlineRoomData = data;
-
-                    if (data.seats) {
-                        if (data.seats.w === myUid) onlineMyColor = 'w';
-                        else if (data.seats.b === myUid) onlineMyColor = 'b';
-                        else onlineMyColor = null;
-                        if (onlineMyColor) boardFlipped = onlineMyColor === 'b';
-                    }
-
-                    updateShareRoomModalUI(data);
-
-                    if (data.variantId && data.variantId !== activeVariant && !data.gameOver) {
-                        selectVariant(data.variantId);
-                    }
-
-                    if (data.forfeitBy && customState && !customState.gameOver) {
-                        const winCol = data.forfeitBy === 'w' ? 'b' : 'w';
-                        const reason = `🔌 ${data.forfeitBy === 'w' ? 'Blancas' : 'Negras'} se desconectó de la sala. ¡Cuenta como rendición!`;
-                        playVictoryWaveAndFinish(winCol, reason, true);
-                        return;
-                    }
-
-                    const topLevelGameOver = Boolean(data.gameOver);
-                    const hasNewSerialized = Boolean(data.serializedState && data.serializedState !== lastAppliedRemoteStateStr);
-                    const modalCurrentlyHidden = document.getElementById('game-over-modal')?.classList.contains('hidden');
-
-                    if (hasNewSerialized || (topLevelGameOver && modalCurrentlyHidden)) {
-                        try {
-                            if (data.serializedState) {
-                                lastAppliedRemoteStateStr = data.serializedState;
-                            }
-                            const remoteState = data.serializedState ? JSON.parse(data.serializedState) : customState;
-                            const isRemoteGameOver = Boolean(remoteState.gameOver || topLevelGameOver);
-                            if (isRemoteGameOver) {
-                                remoteState.gameOver = true;
-                                if (data.winner) remoteState.winner = data.winner;
-                                if (data.endReason) remoteState.endReason = data.endReason;
-                            }
-
-                            const prevTurnCount = customState ? (customState.fullTurnCounter || 0) : -1;
-                            const prevHistoryLen = customState ? (customState.history || []).length : 0;
-                            const boardChanged = (remoteState.fullTurnCounter || 0) !== prevTurnCount
-                                || (remoteState.history || []).length !== prevHistoryLen
-                                || isRemoteGameOver;
-
-                            const localBomb = onlineMyColor ? customState?.trojanBombId?.[onlineMyColor] : null;
-                            const localPairs = onlineMyColor ? customState?.lovePairs?.[onlineMyColor] : null;
-                            const prevBoardSnapshot = customState ? cloneBoard(customState.board) : null;
-
-                            const triggerRemoteEndgameIfNeeded = () => {
-                                const wKingExists = remoteState.board?.some(row => row.some(p => p && p.type === 'k' && p.color === 'w'));
-                                const bKingExists = remoteState.board?.some(row => row.some(p => p && p.type === 'k' && p.color === 'b'));
-
-                                if (isRemoteGameOver || !wKingExists || !bKingExists) {
-                                    if (remoteState.winner === 'draw') {
-                                        playStalemateCinemaAndFinish(remoteState.stalemateInfo?.trappedColor || 'w', true);
-                                        openGameOverModal('draw', remoteState.endReason || 'Tablas por Rey Ahogado.');
-                                    } else {
-                                        const resolvedWinner = remoteState.winner || data.winner || (!wKingExists ? 'b' : 'w');
-                                        const resolvedReason = remoteState.endReason || data.endReason || (!wKingExists || !bKingExists
-                                            ? `El Rey de ${resolvedWinner === 'w' ? 'Negras' : 'Blancas'} fue eliminado.`
-                                            : `Jaque Mate de las ${resolvedWinner === 'w' ? 'Blancas' : 'Negras'}.`);
-                                        playVictoryWaveAndFinish(resolvedWinner, resolvedReason, true);
-                                        openGameOverModal(resolvedWinner, resolvedReason);
-                                    }
-                                }
-                            };
-
-                            const applyRemoteBoardAndFinish = (wasCaptureByEnemy = false, movedPieceType = 'p', destSqForFx = null) => {
-                                isApplyingRemoteSync = true;
-                                customState = remoteState;
-                                if (onlineMyColor && localBomb && !customState.trojanBombId[onlineMyColor]) {
-                                    customState.trojanBombId[onlineMyColor] = localBomb;
-                                }
-                                if (onlineMyColor && localPairs && localPairs.length === 2 && (customState.lovePairs[onlineMyColor] || []).length < 2) {
-                                    customState.lovePairs[onlineMyColor] = localPairs;
-                                }
-
-                                // Solo limpiar los puntos de movimiento si realmente hubo una jugada nueva en el tablero
-                                if (boardChanged) {
-                                    selectedSquare = null;
-                                    legalTargetsForSelected = [];
-                                } else if (selectedSquare) {
-                                    const stillMine = customState.board[selectedSquare.r]?.[selectedSquare.c];
-                                    if (stillMine && stillMine.color === customState.turn) {
-                                        legalTargetsForSelected = getLegalMovesForSquare(selectedSquare.r, selectedSquare.c);
-                                    } else {
-                                        selectedSquare = null;
-                                        legalTargetsForSelected = [];
-                                    }
-                                }
-
-                                renderBoard();
-                                renderHistoryList();
-                                renderVariantActionBar();
-                                updateStatusUI();
-
-                                if (boardChanged && destSqForFx) {
-                                    if (wasCaptureByEnemy) {
-                                        SoundFX.pieceCapture(movedPieceType);
-                                        spawnVariantMagicFlash(destSqForFx, 'crimson');
-                                    } else {
-                                        SoundFX.pieceMove(movedPieceType);
-                                    }
-                                }
-
-                                isApplyingRemoteSync = false;
-                                triggerRemoteEndgameIfNeeded();
-                            };
-
-                            // Animar el movimiento de la pieza enemiga recibida en tiempo real
-                            const remoteMove = remoteState.lastMove;
-                            if (boardChanged && remoteMove && remoteMove.fromSq && remoteMove.toSq && remoteMove.fromSq !== 'DROP' && prevBoardSnapshot) {
-                                const { r: fr, c: fc } = parseSquareName(remoteMove.fromSq);
-                                const { r: tr, c: tc } = parseSquareName(remoteMove.toSq);
-                                const movedPieceObj = prevBoardSnapshot[fr]?.[fc];
-                                const capturedTargetObj = prevBoardSnapshot[tr]?.[tc];
-                                if (movedPieceObj && (!onlineMyColor || movedPieceObj.color !== onlineMyColor)) {
-                                    const pType = movedPieceObj.isMorphic ? (remoteState.morphicCurrentForm || 'morphic') : movedPieceObj.type;
-                                    const wasCap = Boolean(capturedTargetObj);
-                                    isAnimating = true;
-                                    animatePieceSlide(remoteMove.fromSq, remoteMove.toSq, movedPieceObj, () => {
-                                        isAnimating = false;
-                                        applyRemoteBoardAndFinish(wasCap, pType, remoteMove.toSq);
-                                    });
-                                    return;
-                                }
-                            }
-
-                            applyRemoteBoardAndFinish(false, 'p', null);
-                        } catch (e) {
-                            isApplyingRemoteSync = false;
-                        }
-                    }
-                }, (err) => {
-                    console.error('Error sincronizando sala:', err);
-                });
-            } catch (err) {
-                console.error('Error al unir/crear sala:', err);
-                if (feedbackEl) feedbackEl.textContent = '⚠️ Error conectando con Firestore. Verifica tus reglas de seguridad en modo prueba.';
-            }
-        }
-
-        async function onRoomLobbyConfigChange() {
-            const sel = document.getElementById('room-variant-select');
-            if (!sel) return;
-            const chosenVariant = sel.value;
-            selectVariant(chosenVariant);
-            if (onlineRoomId && window.MultiplayerBridge) {
-                try {
-                    const roomRef = window.MultiplayerBridge.getRoomRef(onlineRoomId);
-                    await window.MultiplayerBridge.updateDoc(roomRef, {
-                        variantId: chosenVariant,
-                        forfeitBy: null,
-                        gameOver: false,
-                        winner: null,
-                        endReason: '',
-                        serializedState: JSON.stringify(customState),
-                        updatedAt: Date.now()
-                    });
-                } catch (e) { /* silencioso */ }
-            }
-        }
-
-        async function pushStateToOnlineRoom(forceIncludeEndgame = false) {
-            if (gameMode !== 'online' || !onlineRoomId || !window.MultiplayerBridge) return;
-            if (isApplyingRemoteSync && !forceIncludeEndgame) return;
-            try {
-                const serialized = JSON.stringify(customState);
-                lastAppliedRemoteStateStr = serialized;
-                const roomRef = window.MultiplayerBridge.getRoomRef(onlineRoomId);
-                await window.MultiplayerBridge.updateDoc(roomRef, {
-                    gameOver: Boolean(customState.gameOver),
-                    winner: customState.winner || null,
-                    endReason: customState.endReason || '',
-                    serializedState: serialized,
-                    updatedAt: Date.now()
-                });
-            } catch (e) {
-                console.warn('Error enviando movimiento online:', e);
-            }
-        }
-
         function copyShareRoomLink() {
             const input = document.getElementById('share-room-url-input');
-            const feedback = document.getElementById('copy-link-feedback');
-            if (!input) return;
             input.select();
             input.setSelectionRange(0, 99999);
             try {
                 document.execCommand('copy');
-                if (feedback) feedback.textContent = '✅ ¡Enlace copiado! Envíalo a tu amigo para que elija su bando.';
+                document.getElementById('copy-link-feedback').textContent = '✅ ¡Enlace copiado al portapapeles! Envíalo a tu amigo.';
             } catch (e) {
-                if (feedback) feedback.textContent = 'Copia manualmente el enlace de arriba.';
+                document.getElementById('copy-link-feedback').textContent = 'Copia manualmente el enlace de arriba.';
             }
         }
 
-        function leaveOnlineRoom() {
-            closeShareRoomModal();
-            try {
-                const cleanUrl = new URL(window.location.href);
-                cleanUrl.searchParams.delete('sala');
-                window.history.replaceState({}, '', cleanUrl.toString());
-            } catch (e) { /* silencioso */ }
-            setGameMode('bot');
-        }
-
-        async function selectOnlineSide(side) {
-            const feedbackEl = document.getElementById('copy-link-feedback');
-            const bridge = window.MultiplayerBridge;
-            if (!bridge) {
-                if (feedbackEl) feedbackEl.textContent = '⚠️ Servicio multijugador aún cargando. Intenta en un segundo.';
-                return;
-            }
-            const ready = await bridge.initMultiplayerBackend();
-            if (!ready || !onlineRoomId) {
-                if (feedbackEl) feedbackEl.textContent = '⚠️ No se pudo conectar con Firebase. Revisa Dominios Autorizados en Authentication.';
-                return;
-            }
-
-            const myUid = bridge.getUid();
-            const roomRef = bridge.getRoomRef(onlineRoomId);
-            try {
-                const snap = await bridge.getDoc(roomRef);
-                if (!snap.exists()) return;
-                const data = snap.data();
-                const seats = { ...(data.seats || { w: null, b: null }) };
-                const heartbeats = { ...(data.heartbeats || { w: null, b: null }) };
-
-                if (seats[side] && seats[side] !== myUid) {
-                    if (feedbackEl) feedbackEl.textContent = `⚠️ El bando de ${side === 'w' ? 'Blancas' : 'Negras'} ya está ocupado por tu amigo.`;
-                    return;
-                }
-                if (seats.w === myUid) { seats.w = null; heartbeats.w = null; }
-                if (seats.b === myUid) { seats.b = null; heartbeats.b = null; }
-                seats[side] = myUid;
-                heartbeats[side] = Date.now();
-
-                onlineMyColor = side;
-                boardFlipped = side === 'b';
-                onlineRoomData = { ...data, seats, heartbeats, forfeitBy: null };
-                updateShareRoomModalUI(onlineRoomData);
-                if (feedbackEl) {
-                    feedbackEl.textContent = `✅ Has elegido ${side === 'w' ? 'Blancas (♔)' : 'Negras (♚)'}. Pulsa "Entrar al Tablero".`;
-                }
-                SoundFX.magic();
-                await bridge.updateDoc(roomRef, { seats, heartbeats, forfeitBy: null, updatedAt: Date.now() });
-            } catch (err) {
-                console.error('Error al elegir bando:', err);
-                if (feedbackEl) feedbackEl.textContent = '⚠️ Error de permisos en Firestore al elegir bando. Verifica que las reglas estén en modo prueba.';
-            }
-        }
         function startOrResumeOnlineMatch() {
             if (!onlineMyColor) {
-                document.getElementById('copy-link-feedback').textContent = '⚠️ Primero elige si jugarás con Blancas (♔) o Negras (♚).';
+                document.getElementById('copy-link-feedback').textContent = '⚠️ Primero elige tu bando (Blancas o Negras).';
                 return;
             }
-            closeShareRoomModal();
+            document.getElementById('share-room-modal').classList.add('hidden');
+            boardFlipped = onlineMyColor === 'b';
             renderBoard();
             updateStatusUI();
-
-            // En Trojan Chess o Lovestruck Chess, cada amigo elige su bomba o parejas SOLO después de haber elegido bando
             if (activeVariant === 'trojan' && !customState.trojanBombId[onlineMyColor]) {
                 openTrojanBombPickerForColor(onlineMyColor);
             } else if (activeVariant === 'lovestruck' && (customState.lovePairs[onlineMyColor] || []).length < 2) {
@@ -4733,105 +4617,42 @@
             }
         }
 
-        // =========================================================================
-        // 17. GRAN BIBLIOTECA (14 TOMOS)
-        // =========================================================================
-        let selectedLibraryTomeId = 'classic';
-
-        function openLibraryModal(variantId = activeVariant) {
-            selectedLibraryTomeId = variantId || activeVariant;
-            renderLibraryShelf();
-            renderLibraryBookContent(selectedLibraryTomeId);
-            document.getElementById('library-modal').classList.remove('hidden');
+        function leaveOnlineRoom() {
+            notifyImmediateDisconnectForfeit();
+            if (onlineRoomUnsubscribe) {
+                onlineRoomUnsubscribe();
+                onlineRoomUnsubscribe = null;
+            }
+            if (onlineHeartbeatTimer) {
+                clearInterval(onlineHeartbeatTimer);
+                onlineHeartbeatTimer = null;
+            }
+            if (onlineDisconnectCheckTimer) {
+                clearInterval(onlineDisconnectCheckTimer);
+                onlineDisconnectCheckTimer = null;
+            }
+            onlineRoomId = null;
+            onlineMyColor = null;
+            onlineRoomData = null;
+            lastAppliedRemoteStateStr = null;
+            lastAppliedRemoteTurnCount = -1;
+            hasOpenedGameOverForCurrentMatch = false;
+            document.getElementById('share-room-modal').classList.add('hidden');
+            document.getElementById('online-room-pill').classList.add('hidden');
+            setGameMode('bot');
         }
 
-        function openVariantRulesInLibrary() {
-            openLibraryModal(activeVariant);
-        }
-
-        function closeLibraryModal() {
-            document.getElementById('library-modal').classList.add('hidden');
-        }
-
-        function renderLibraryShelf() {
-            const shelf = document.getElementById('library-shelf-list');
-            shelf.innerHTML = '';
-            VARIANTS.forEach((v, idx) => {
-                const active = v.id === selectedLibraryTomeId;
-                const btn = document.createElement('button');
-                btn.className = `w-full text-left px-3 py-2.5 rounded-2xl border flex items-center gap-2.5 transition ${
-                    active ? 'bg-[#382110] text-amber-100 border-amber-500 shadow' : 'bg-white/75 hover:bg-white border-amber-900/15'
-                }`;
-                btn.innerHTML = `
-                    <span class="font-display font-bold text-xs opacity-65 w-5">${idx + 1}.</span>
-                    <div class="w-7 h-7 shrink-0">${getVariantLogoSVG(v.id)}</div>
-                    <span class="text-xs font-bold truncate">${v.name}</span>
-                `;
-                btn.onclick = () => {
-                    selectedLibraryTomeId = v.id;
-                    renderLibraryShelf();
-                    renderLibraryBookContent(v.id);
-                };
-                shelf.appendChild(btn);
-            });
-        }
-
-        function renderLibraryBookContent(id) {
-            const v = VARIANTS.find(x => x.id === id) || VARIANTS[0];
-            const box = document.getElementById('library-book-content');
-            box.innerHTML = `
-                <div class="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-amber-900/20">
-                    <div class="flex items-center gap-3.5">
-                        <div class="w-14 h-14 shrink-0">${getVariantLogoSVG(v.id)}</div>
-                        <div>
-                            <span class="text-[11px] font-bold uppercase tracking-widest text-amber-800">Tomo Oficial del Salón</span>
-                            <h3 class="font-display font-bold text-2xl text-[#2b1c10]">${v.name}</h3>
-                            <p class="text-xs italic opacity-75">${v.subtitle}</p>
-                        </div>
-                    </div>
-                    <button onclick="selectVariant('${v.id}'); closeLibraryModal();" class="px-4 py-2.5 rounded-2xl bg-amber-900 hover:bg-amber-800 text-amber-50 text-xs font-bold shadow transition">
-                        ▶ Jugar esta Variante
-                    </button>
-                </div>
-
-                <div class="space-y-4 text-sm leading-relaxed">
-                    <div class="p-4 rounded-2xl bg-amber-950/5 border border-amber-900/15">
-                        <h4 class="font-display font-bold text-xs uppercase tracking-wider text-amber-900 mb-1">📜 Crónica & Ambientación</h4>
-                        <p class="text-xs sm:text-sm">${v.lore}</p>
-                    </div>
-
-                    <div class="p-4 rounded-2xl bg-white/80 border border-amber-900/15">
-                        <h4 class="font-display font-bold text-xs uppercase tracking-wider text-amber-900 mb-1">⚖️ Reglas Fundamentales y Mecánicas</h4>
-                        <p class="text-xs sm:text-sm">${v.rules}</p>
-                    </div>
-
-                    <div class="p-4 rounded-2xl bg-white/80 border border-amber-900/15">
-                        <h4 class="font-display font-bold text-xs uppercase tracking-wider text-amber-900 mb-1">♟️ Plan de Apertura y Medio Juego</h4>
-                        <p class="text-xs sm:text-sm">${v.strategy}</p>
-                    </div>
-
-                    <div class="p-4 rounded-2xl bg-amber-100/70 border border-amber-600/30">
-                        <h4 class="font-display font-bold text-xs uppercase tracking-wider text-amber-950 mb-1">👑 Secreto del Gran Maestro</h4>
-                        <p class="text-xs sm:text-sm font-medium">${v.tip}</p>
-                    </div>
-                </div>
-            `;
-        }
-
-        // Inicialización al cargar la página
-        window.onload = function () {
+        // Inicialización general
+        window.onload = () => {
             renderVariantsSidebar();
             selectVariant('classic');
 
             const urlParams = new URLSearchParams(window.location.search);
-            const invitedRoomId = urlParams.get('sala');
-            if (invitedRoomId) {
-                const openInvitedRoom = () => openShareRoomModal(invitedRoomId);
-                if (window.MultiplayerBridge) {
-                    openInvitedRoom();
-                } else {
-                    window.addEventListener('multiplayer-bridge-ready', openInvitedRoom, { once: true });
-                }
+            const roomFromUrl = urlParams.get('sala');
+            if (roomFromUrl) {
+                const startJoin = () => openShareRoomModal(roomFromUrl);
+                if (window.MultiplayerBridge) startJoin();
+                else window.addEventListener('multiplayer-bridge-ready', startJoin, { once: true });
             }
         };
     </script>
